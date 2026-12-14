@@ -34,7 +34,7 @@
     },
     {
       "source": "/observations/surface-lows",
-      "destination": "https://www.wpc.ncep.noaa.gov/discussions/codsus_hr"
+      "destination": "/api/surface"
     },
     {
       "source": "/observations/nhc",
