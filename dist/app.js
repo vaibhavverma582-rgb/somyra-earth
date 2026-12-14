@@ -55,7 +55,29 @@ function changeDay(day){
   time=day===istNow().slice(0,10)?istNow():day+"T12:00";render();
 }
 let lookupController=null;
+let locationStarted=false,manualLocation=false;
+function detectLocation(){
+  if(locationStarted||manualLocation||!navigator.geolocation)return;
+  locationStarted=true;
+  // Keep the default forecast available while the browser asks for permission.
+  navigator.geolocation.getCurrentPosition(async ({coords})=>{
+    if(manualLocation)return;
+    try{
+      await Promise.all([loadPart("search"),loadPart("geo")]);
+    }catch{return;}
+    if(!manualLocation&&!el("placeName").value){
+      coordinates(coords.latitude,coords.longitude,false);
+    }
+  },()=>{}, {maximumAge:300000,timeout:10000,enableHighAccuracy:false});
+}
+function showLocation(){
+  const short=city.shortName||city.name.split(/ · |,\s+/)[0].trim()||city.name;
+  el("selectedCity").textContent=short;
+  el("city").textContent=short;
+  el("selectedLocation").title=el("city").title=city.label||city.name;
+}
 function selectPlace(p,remember=true){
+  if(remember)manualLocation=true;
   clearTimeout(searchTimer);searchController?.abort();
   lookupController?.abort();
   city=cities.find(c=>c.id===p.id||(!p.id.startsWith("pin-")&&Math.abs(c.lat-p.lat)<.001&&Math.abs(c.lon-p.lon)<.001))||p;
@@ -93,14 +115,14 @@ for(const [key,items] of [["pins",pins],["recent",recent]]){
   save(key,items);
 }
  }
-function coordinates(lat,lon){
+function coordinates(lat,lon,remember=true){
   if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){el("placeStatus").textContent="Enter latitude between −90 and 90 and longitude between −180 and 180.";return;}
   lat=Number(lat.toFixed(4));lon=Number(lon.toFixed(4));
   const id="pin-"+lat+","+lon;
   const {name,sea}=offlineLocation(lat,lon);
   const existing=cities.find(c=>c.id===id);
   if(existing&&!existing.resolvedName)Object.assign(existing,{name,label:name});
-  selectPlace({id,name,lat,lon});
+  selectPlace({id,name,lat,lon},remember);
   const point=city;
   if(point.resolvedName||sea&&AtlasMap.ocean(lat,lon))return;
   const controller=new AbortController();
@@ -124,10 +146,11 @@ async function resolveArea(point,controller){
     const country=region?"India":englishPlaceText(props.country)?props.country:worldVectors.geometries.find(shape=>d3.geoContains(shape,[point.lon,point.lat]))?.name;
     const name=[...new Set([...detail,country].filter(Boolean))].join(", ");
     if(!name)return;
-    point.name=name;point.label=name;point.resolvedName=true;
+    const shortName=englishPlaceText(locality)?locality:detail[0];
+    point.name=name;point.label=name;point.shortName=shortName;point.resolvedName=true;
     for(const [key,items] of [["recent",recent],["pins",pins]]){
       const match=items.find(p=>p.id===point.id);
-      if(match){Object.assign(match,{name,label:name,resolvedName:true});save(key,items);}
+      if(match){Object.assign(match,{name,label:name,shortName,resolvedName:true});save(key,items);}
     }
     render();
   }catch{/* The local name or exact coordinates remain available offline. */}
@@ -231,10 +254,8 @@ function render(){
   deferredForecast=false;
   const r=records.get(city.id)||{},h=r.hourly,dates=dateOptions(),day=time.slice(0,10);
   const d=r.daily?.days.find(v=>v.date===day),temp=read(h,"temp");
-  el("selectedCity").textContent=city.name;
-  el("selectedLocation").title=city.name;
+  showLocation();
   if(!mapPanel.hidden||!hourColumn.hidden){
-    el("city").textContent=city.name;
     if(el("day").options[0]?.value!==dates[0])el("day").replaceChildren(...dates.map(v=>new Option(labelDate(v),v)));el("day").value=day;
     const refreshed=r.hourlyUpdated && atlasInstantStamp(r.hourlyUpdated).replace(
       / (AM|PM)$/,":"+String(r.hourlyUpdated.getUTCSeconds()).padStart(2,"0")+" $1");
@@ -458,6 +479,7 @@ function dismissSearch(){
 }
 el("placeName").onfocus=()=>{if(!el("placeName").value)suggestions(localSearch(""));};
 el("placeName").oninput=e=>{
+  manualLocation=true;
   dismissSearch();el("placeStatus").textContent="";
   const seq=searchSeq,q=e.target.value.trim().toLowerCase();
   searchTimer=setTimeout(async()=>{
@@ -466,6 +488,7 @@ el("placeName").oninput=e=>{
   },120);
 };
 el("placeForm").onsubmit=async e=>{
+  manualLocation=true;
   e.preventDefault();dismissSearch();const seq=searchSeq,q=el("placeName").value.trim();
   const coords=q.match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
   try{await Promise.all(coords?[loadPart("search"),loadPart("geo")]:[loadPart("search")]);}
@@ -529,7 +552,8 @@ async function navigate(){
   const current=records.get(city.id);
   if(forecastNeeded&&(!current||Date.now()-current.started>=900000))refresh();
   else if(deferredForecast||overview||route==="comparison"||world)render();
-  else if(!forecastNeeded)el("selectedCity").textContent=city.name;
+  else if(!forecastNeeded)showLocation();
+  if(forecastNeeded)detectLocation();
   const parts=world?["search","geo","shared","map"]:route==="cyclones"?["search","geo","shared","cyclones"]:
     route==="observatory"?["geo","shared"]:route==="research"?["geo","research"]:[];
   try{

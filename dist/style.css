@@ -11,8 +11,8 @@
 
 #mapCity:focus-visible,#city:focus-visible{outline:none;border-color:#32726c}
 @supports (appearance:base-select){
-  #mapCity,#city,#mapCity::picker(select),#city::picker(select){appearance:base-select}
-  #mapCity,#city{align-items:center;overflow:hidden;white-space:nowrap}
+  #mapCity,select#city,#mapCity::picker(select),select#city::picker(select){appearance:base-select}
+  #mapCity,select#city{align-items:center;overflow:hidden;white-space:nowrap}
   #mapCity::picker(select),#city::picker(select){
     box-sizing:border-box;position-area:bottom span-right;position-try-fallbacks:none;align-self:start;justify-self:start;
     margin:3px 0;width:anchor-size(width);max-width:calc(100vw - 24px);
@@ -108,15 +108,14 @@ html body{margin:0;background:var(--canvas) fixed;color:var(--ink);min-height:10
 html body .atlas-brand{color:var(--ink);text-decoration:none}
 .atlas-brand small{display:block;font-weight:450;font-size:14px;color:var(--secondary)!important;letter-spacing:0;margin-top:4px}
 .atlas-header svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
-.atlas-actions{gap:10px}
+.atlas-actions{gap:10px;min-width:0}
+.atlas-actions #themeToggle{flex:none}
 html .atlas-header button,html #placeForm>div:first-of-type{border-radius:30px;background:var(--inset);border:1px solid var(--edge);color:var(--ink);font-size:15px;height:44px;min-height:0;padding:0 17px;gap:8px;font-weight:600}
 #selectedLocation svg{color:var(--accent)}
-#selectedCity{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#selectedLocation{max-width:18vw;min-width:0}
+#selectedCity,#city.location-name{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
+html .atlas-actions #selectedLocation{max-width:min(30vw,430px);min-width:0;height:auto;min-height:44px;padding-block:7px;line-height:1.3}
 .atlas-nav{margin:0}
-@media(max-width:1000px){#selectedLocation{max-width:30vw}}
-@media(max-width:760px){#selectedLocation{max-width:clamp(106px,calc(100vw - 280px),220px)}}
-@media(max-width:370px){#selectedLocation{max-width:calc(100vw - 165px)}}
+@media(max-width:1000px){html .atlas-actions #selectedLocation{max-width:48vw}}
 #themeToggle{padding:0;justify-content:center;width:44px;font-size:23px}
 #themeToggle:before{content:"☾"}[data-theme=dark] #themeToggle:before{content:"☼"}
 html #placeForm{position:relative;margin:0;padding:0;background:transparent;width:min(31vw,430px);display:block;border:none}
@@ -432,11 +431,12 @@ body:has(#quakeViewer.expanded){overflow:hidden}
 @media(max-width:760px){
  .atlas-top .atlas-brand{margin-block:-4px;margin-left:-10px}
  .atlas-brand .somyra-logo{width:clamp(145px,46vw,230px)}
- .atlas-top .atlas-actions{margin-left:auto}
- #selectedLocation{max-width:calc(100vw - clamp(145px,46vw,230px) - 90px)}
+ .atlas-top .atlas-actions{margin-left:auto;max-width:calc(100% - clamp(145px,46vw,230px))}
+ html .atlas-actions #selectedLocation{max-width:100%;min-height:36px;padding:6px 9px;font-size:13px}
 }
 @media(max-width:380px){
- .atlas-actions #selectedLocation{padding:0 6px;font-size:12px}
+ .atlas-top .atlas-actions{max-width:100%}
+ html .atlas-actions #selectedLocation{padding-inline:6px;font-size:12px}
 }
 
 /* Forecast Intelligence */
