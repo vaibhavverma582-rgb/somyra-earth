@@ -1,0 +1,13 @@
+
+.openai/
+__pycache__/
+.vercel/
+node_modules/
+.env
+.env.*
+*.log
+*.pyc
+*.tmp
+*.zip
+*.trace.json
+*.har

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8">
+<script>
+try {
+  if (localStorage.getItem("mausam.appearance")==="light") document.documentElement.dataset.theme="light";
+} catch {}
+</script>
+<link rel="preload" as="image" fetchpriority="high" href="somyra-earth.png"><link rel="icon" href="somyra-earth.png"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080f21"><title>Somyra · Global Earth System Intelligence</title><link rel="stylesheet" href="style.css?v=phase2">
+<script defer src="data.js?v=phase2"></script><script type="application/json" data-part="search" data-src="places.js?v=phase2"></script><script type="application/json" data-part="geo" data-src="coast.js?v=phase2"></script><script type="application/json" data-part="map" data-src="boundaries.js?v=phase2"></script><script type="application/json" data-part="map" data-src="native-grid.js?v=phase2"></script><script type="application/json" data-part="map" data-src="field-renderer.js?v=phase2"></script><script type="application/json" data-part="search" data-src="world-places.js?v=phase2"></script><script type="application/json" data-part="geo" data-src="d3-array.min.js?v=phase2"></script><script type="application/json" data-part="geo" data-src="d3-geo.min.js?v=phase2"></script><script type="application/json" data-part="geo" data-src="india-regions.js?v=phase2"></script><script type="application/json" data-part="geo" data-src="world-vectors.js?v=phase2"></script><script type="application/json" data-part="geo" data-src="marine-areas.js?v=phase2"></script><script defer src="guides.js?v=phase2"></script><script type="application/json" data-part="shared" data-src="world-coast.js?v=phase2"></script><script type="application/json" data-part="map" data-src="world-states.js?v=phase2"></script><script type="application/json" data-part="map" data-src="fires.js?v=phase2"></script><script type="application/json" data-part="geo" data-src="world-map.js?v=phase2"></script><script type="application/json" data-part="map" data-src="map-view.js?v=phase2"></script><script defer src="map.js?v=phase2"></script><template id="stormStyles"><link rel="stylesheet" href="vendor/maplibre-gl.css?v=5.24.1"><link rel="stylesheet" href="cyclone.css?v=eyepoint1"></template><script type="application/json" data-part="cyclones" data-src="vendor/maplibre-gl.js?v=5.24.1"></script><script type="application/json" data-part="cyclones" data-src="cyclone-data.js?v=phase2"></script><script type="application/json" data-part="cyclones" data-src="storm-cartography.js?v=phase2"></script><script type="application/json" data-part="cyclones" data-src="storm-playback.js?v=phase2"></script><script type="application/json" data-part="cyclones" data-src="storm-weather.js?v=phase2"></script><script type="application/json" data-part="cyclones" data-src="cyclone.js?v=phase2"></script><script type="application/json" data-part="research" data-src="research-series.js?v=phase2"></script><script type="application/json" data-part="research" data-src="research-climate.js?v=phase2"></script><script type="application/json" data-part="research" data-src="research-view.js?v=phase2"></script><script type="application/json" data-part="research" data-src="science.js?v=phase2"></script><script defer src="seismic-lab.js?v=phase2"></script><script defer src="earth-desk.js?v=phase2"></script><script type="application/json" data-part="research" data-src="lab-overview.js?v=phase2"></script><script defer src="overview.js?v=phase2"></script><script defer src="app.js?v=phase2"></script></head>
+<body data-page="workspace"><header class="atlas-header"><div class="atlas-shell">
+<div class="atlas-top"><a href="#workspace" class="atlas-brand"><img class="somyra-logo" decoding="async" width="2172" height="724" src="somyra-earth.png" alt="Somyra · Global Earth System Intelligence"></a>
+<form id="placeForm" class="place-search"><label for="placeName">Find a place worldwide</label><div><input id="placeName" type="search" minlength="2" required placeholder="Search city or coordinates" autocomplete="off"><button aria-label="Search" title="Search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></div><span id="placeStatus" role="status"></span><div id="placeResults"></div></form><div class="atlas-actions">
+<button id="selectedLocation" type="button" aria-pressed="true" style="display:inline-flex;align-items:center;gap:6px"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><span id="selectedCity"></span></button>
+<select hidden id="themeChoice"><option value="dark">Dark</option><option value="light">Light</option></select>
+<button id="themeToggle" type="button" aria-label="Switch colour theme"></button></div></div>
+<nav id="workspaceTabs" class="atlas-nav" aria-label="Workspace"><a href="#workspace" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>Forecast Overview</a><a href="#world-map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20 M12 2a10 10 0 1 0 .01 0 M12 2q-9 10 0 20 9-10 0-20"/></svg>3D Globe &amp; 2D GIS Map</a><a href="#cyclones"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18 M5 9h13 M8 13h10 M10 17h5 M11 21h2"/></svg>Live Cyclone Tracker</a><a href="#research"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18 M7 16v-4 M12 16V6 M17 16V9"/></svg>Research Lab</a><a href="#comparison"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18l6-7 4 3 7-10 M15 4h5v5"/></svg>Forecast Intelligence</a><a href="#observatory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Seismic Explorer</a></nav>
+</div></header>
+<main id="workspace">
+<div class="grid"><section class="card mapcard" hidden><div class="panelhead"><div><div class="kicker">SPATIAL FORECAST</div><h2>World weather map</h2></div><div class="map-controls"><label>Forecast day<select id="day"></select></label></div></div>
+<div class="tabs" role="group" aria-label="Map layer"><button data-key="temp" aria-pressed="true">Temperature</button><button data-key="rain" aria-pressed="false">Rainfall</button><button data-key="wind" aria-pressed="false">Wind</button><button data-key="cloud" aria-pressed="false">Cloud</button><button data-key="humidity" aria-pressed="false">Humidity</button><button data-key="dew" aria-pressed="false">Dew point</button><button data-key="msl" aria-pressed="false">Pressure</button><button data-key="cape" aria-pressed="false">CAPE</button><button data-key="snow" aria-pressed="false">Snow depth</button><button data-key="visibility" aria-pressed="false">Visibility</button><button data-key="sst" aria-pressed="false">SST</button><button data-key="fire" aria-pressed="false">Forest fires</button></div><div class="projection" role="group" aria-label="Map view"><button data-view="globe" aria-pressed="true">3D Globe</button><button data-view="flat" aria-pressed="false">2D World Map</button><button data-view="india" aria-pressed="false">India detail</button></div><div class="science-tools">
+<label>Map dataset<select id="dataset"></select></label><label>Vertical level<select id="level"></select></label>
+<button type="button" id="locate">My location</button><button type="button" id="resetView">Reset view</button><button type="button" id="fullscreen">Fullscreen</button>
+<details><summary>Display settings</summary><label>Layer opacity<input id="opacity" type="range" min="10" max="100" value="95"><output id="opacityValue" for="opacity">95%</output></label><label>Wind particles<select id="density"><option value=".4">Sparse</option><option value="1" selected>Standard</option><option value="1.7">Dense</option></select></label><fieldset id="worldGuides"><legend>Globe and world map</legend><label><input type="checkbox" id="showNames" checked> Place names</label><label><input type="checkbox" id="showCountries"> Country boundaries</label><label><input type="checkbox" id="showStates"> State boundaries</label><label><input id="geoGrid" type="checkbox"> 15° graticule</label><label><input id="nightSide" type="checkbox"> Night hemisphere at frame time</label><label><input id="isoLines" type="checkbox"> Temperature / dew point contours (5 °C), pressure contours (4 hPa) · 1°C / 1 hPa detail at 2× zoom</label></fieldset></details></div><div class="mapwrap"><div id="pointWeather" role="status" hidden><strong></strong><span></span></div><div style="position:absolute;right:10px;bottom:12px;z-index:2"><button id="zoomIn" aria-label="Zoom in">+</button> <button id="zoomOut" aria-label="Zoom out">−</button></div><div id="map" aria-label="Interactive forecast city map"></div></div>
+<div class="mapfoot"><span id="layerLabel">Daily maximum temperature · °C</span><div id="legend" aria-label="Color scale"></div><time id="validTime"></time><button id="coverage" title="Reload the regional layer"></button></div><div class="science-readout"><p id="gridMeta" role="status"></p><p id="inspect"></p><span id="detailStatus" role="status"></span><button type="button" id="nowFrame">Now</button><button id="play" type="button">Play</button><label>Forecast hour · IST<input id="scrub" type="range" min="0" max="167" step="1" value="0"></label><output id="scrubTime"></output><span role="status" id="playStatus"></span></div></section>
+<section class="card detail"><div class="place-line"><h2 id="city" class="location-name"></h2><p id="date"></p></div><div id="geoInfo"></div><div class="condition-row"><div class="reading"><span id="mainValue">—</span><small id="mainUnit">°C</small></div><div class="condition"><span id="weatherIcon"></span><p id="mainLabel"></p><small id="feels"></small></div></div><p id="layerReading"></p><div id="metrics"></div><section class="air-quality" aria-label="Current air quality"><div class="metric"><span>Air Quality (US AQI)</span><b id="aqi" role="status">Loading…</b></div><div id="airScale" hidden><div><i></i></div><div class="ticks"><span>0</span><span>50</span><span>100</span><span>150</span><span>200</span><span>300</span><span>500</span></div></div><div id="pollutants"></div><small id="aqiTime"></small></section><div id="solar"></div><div id="alerts" aria-live="polite"></div><div class="provenance"><strong id="source" role="status">Loading forecast…</strong><small id="updated"></small><button type="button" id="retry">Refresh forecast</button><small id="refreshStatus" role="status" style="grid-column:1/-1"></small></div></section><div class="hour-column"><div class="times card"><div class="hour-heading"><h3 id="hourTitle">Hourly forecast</h3></div><div id="hours"></div><div id="heatTrend"></div></div><div id="conditions"></div>
+<section class="card lower" id="daily"><div class="panelhead"><div><div class="kicker">FORECAST BLEND</div><h2>Daily forecast</h2><p>Blended daily highs, lows and precipitation.</p></div></div><div class="export-tools"><span>Hourly point forecast</span><button id="export-csv" disabled>Download CSV</button><button id="export-json" disabled>Download JSON</button></div><div id="outlook"></div></section></div></div>
+<section class="card lower" id="comparison" hidden aria-labelledby="intelTitle">
+<div class="intel-heading"><div><h2 id="intelTitle">Forecast Intelligence</h2><p id="comparisonStatus" role="status"></p></div>
+<svg aria-hidden="true" viewBox="0 0 24 24"><defs><g id="modelGlobe" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.3" ry="10"/><path d="M2 12h20"/></g></defs><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l6-7 4 3 7-10 M15 4h5v5"/></g></svg></div>
+<div id="intelBody" hidden>
+<div class="intel-stats">
+<div>Available models<strong id="modelCount"></strong></div>
+<div>Forecast method<strong id="intelMethod"></strong></div>
+<div>Temperature spread<strong id="tempSpread"></strong></div>
+<div>Calibration window<strong id="trainingDays"></strong></div>
+</div>
+<div class="intel-grid">
+<div><h3>Global forecast models</h3><div id="modelList"></div></div>
+<div><h3>Forecast comparison</h3>
+<table aria-label="Forecast comparison"><thead><tr><th>Model</th><th>Max</th><th>Min</th><th>Rain</th><th>Wind</th></tr></thead><tbody id="rows"></tbody></table>
+</div></div>
+<div class="intel-grid intel-analysis">
+<div class="agreement"><h3>Model agreement</h3><div id="spreads"></div></div>
+<div><h3 id="shareTitle">Adaptive model contribution</h3><div id="shares"></div></div>
+</div>
+<div id="quality"></div></div></section>
+<section id="research" hidden class="lower">
+<div class="card lab-intro">
+<div><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 16v-5m5 5V5m5 11V9"/></svg>Weather, Climate &amp; Seismic Analysis</h2>
+<p id="labLocation"></p><p style="margin:4px 0 0;color:var(--secondary);font-size:15px">Global earthquake data &middot; USGS</p></div>
+<button id="seismicJump">Seismic charts ↓</button><button id="labCsv" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></svg>Export CSV</button>
+</div>
+<div class="lab-pair">
+<article class="card lab-chart" id="labHourly"><div><h3>48-hour temperature, dew point &amp; precipitation</h3><button disabled aria-label="Download hourly chart as PNG">PNG</button></div></article>
+<article class="card lab-chart" id="labDaily"><div><h3>15-day high, low &amp; daily rainfall</h3><button disabled aria-label="Download daily chart as PNG">PNG</button></div></article>
+</div>
+<div class="card lab-tools-card"><div id="scienceHost"></div>
+<section id="seismicLab" aria-labelledby="seismicTitle">
+<div class="quake-tools"><h3 id="seismicTitle">Global seismic analysis</h3>
+<select id="labPeriod" aria-label="Earthquake time range"><option value="day">24 hours</option><option value="week">7 days</option><option value="month">30 days</option></select>
+<select id="labMagnitude" aria-label="Minimum earthquake magnitude"></select>
+<button id="labQuakeRefresh">Refresh feeds</button></div>
+<p id="labQuakeStatus" role="status"></p><div id="seismicFigures"></div></section></div></section>
+<section class="card lower" id="observatory" hidden>
+<div class="panelhead"><div><div class="kicker">EARTH OBSERVATIONS</div><h2>Global Seismic Explorer</h2><p>Global earthquake monitoring &amp; analysis</p></div>
+<svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="6"/><path d="M2 17h6l4 5 6-13 5 8h7"/></svg></div>
+<div id="seismic">
+<div class="quake-summary">
+<article><h3>Total earthquakes</h3><b></b><small></small></article>
+<article><h3>Highest visible magnitude</h3><b></b><small></small></article>
+<article><h3>Latest visible earthquake</h3><b></b><small></small></article>
+<article><h3>Maximum visible depth</h3><b></b><small></small></article>
+</div>
+<div class="quake-tools">
+<div role="group" aria-label="Time range" id="quakeRange"><button data-period="day" aria-pressed="true">24h</button><button data-period="week" aria-pressed="false">7 Days</button><button data-period="month" aria-pressed="false">30 Days</button></div>
+<select id="quakeMin" aria-label="Minimum magnitude"><option value="2.5">M 2.5+</option><option selected value="4.5">M 4.5+</option><option value="5">M 5.0+</option><option value="6">M 6.0+</option><option value="7">M 7.0+</option></select>
+<button id="quakeReload">Refresh feeds</button></div>
+<div id="quakeViewer">
+<div class="quake-map"><canvas id="quakeMap" aria-label="Global earthquake epicentres. Drag to pan or use the zoom controls."></canvas>
+<div class="quake-zoom"><button aria-label="Zoom in">+</button><button aria-label="Zoom out">−</button><button aria-label="Reset world view">⌂</button>
+<button type="button" id="quakeFull" aria-controls="quakeViewer" aria-label="Full view" title="Full view" aria-pressed="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><path d="M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6"/></svg></button></div>
+<label><input id="quakePlates" type="checkbox" checked> Plate boundaries</label>
+<span id="quakePin" hidden aria-hidden="true"><svg viewBox="0 0 32 42" width="32" height="42"><path d="M16 40C13 36 2 24 2 16a14 14 0 1 1 28 0c0 8-11 20-14 24Z" fill="#c81743" stroke="#fff" stroke-width="2.5"/><circle cx="16" cy="16" r="5" fill="white"/></svg></span>
+<div id="quakeCaption" role="status" hidden></div><div id="quakeTip" hidden></div></div>
+<div class="quake-actions">
+<div id="quakeLegend"></div>
+</div></div>
+<div class="quake-credit">Natural Earth · <a href="https://github.com/fraxen/tectonicplates" target="_blank" rel="noopener">PB2002 · Peter Bird / Hugo Ahlenius, Nordpil</a> · <a href="https://opendatacommons.org/licenses/by/1-0/" target="_blank" rel="noopener">ODC-By 1.0</a></div>
+<h3>Recent seismic events</h3><p id="quakeStatus" role="status"></p>
+<div class="quake-events"><table><thead><tr><th>Magnitude</th><th>Region</th><th>Depth</th><th>Origin time (IST)</th><th>Origin time (UTC)</th><th>Location</th></tr></thead><tbody id="quakeRows"></tbody></table></div>
+<button id="quakeMore" hidden>Show more events</button></div></section>
+<section class="card lower" id="cyclones" hidden><div class="panelhead"><div><div class="kicker">GLOBAL STORM MONITORING</div><h2>Cyclone tracks</h2></div></div><div id="cyclone"></div></section>
+<footer class="atlas-footer">
+  <div class="footer-top">
+    <a class="footer-logo" href="somyra-earth.png" target="_blank" rel="noopener" title="View transparent logo"><img class="somyra-logo" decoding="async" width="2172" height="724" src="somyra-earth.png" alt="Somyra · Global Earth System Intelligence"></a>
+    <span id="footerConnection" role="status"></span>
+  </div>
+  <div class="footer-sources">Data sources · <a href="https://open-meteo.com/">Open-Meteo</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://photon.komoot.io/">Photon</a> · <a href="https://www.naturalearthdata.com/">Natural Earth</a> · <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</div>
+  <div class="footer-links">© <span id="footerYear"></span> Somyra · <button aria-controls="aboutSomyra">About</button> · <button aria-controls="somyraSources">Data Sources</button> · <button aria-controls="somyraPrivacy">Privacy</button></div>
+  <div id="aboutSomyra" hidden>Somyra brings together local forecasts, global weather maps, cyclone tracking, research charts and earthquake reports.</div>
+  <div id="somyraSources" hidden>Open-Meteo provides point forecasts. Place names come from OpenStreetMap via Photon and from GeoNames. Natural Earth supplies terrain and coastlines. Each tracker lists its own sources and update times.</div>
+  <div id="somyraPrivacy" hidden>Somyra stores preferences in this browser. Searches and selected coordinates may be sent to location and weather providers to retrieve results.</div>
+</footer></main></body></html>

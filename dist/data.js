@@ -1,0 +1,255 @@
+function englishPlaceText(value){
+  return typeof value==="string" && /\p{Script=Latin}/u.test(value)
+    && !/[°]/.test(value)
+    && [...value].every(c=>! /\p{L}/u.test(c)||/\p{Script=Latin}/u.test(c));
+}
+// Open-Meteo timestamps already use Asia/Kolkata wall time.
+function atlasClock(stamp) {
+  const hour = Number(stamp.slice(11, 13));
+  return (hour % 12 || 12) + stamp.slice(13, 16) + (hour < 12 ? " AM" : " PM");
+}
+function atlasLocalStamp(stamp) {
+  return stamp.slice(0, 10) + " " + atlasClock(stamp);
+}
+function atlasInstantStamp(date) {
+  return atlasLocalStamp(new Date(date.getTime() + 19800000).toISOString());
+}
+/* Daily point forecasts. The city-specific calibration is built by build_snapshot.py. */
+(() => {
+  "use strict";
+  const cities = [
+    ["delhi", "New Delhi", 28.58, 77.20, "42182"],
+    ["mumbai", "Mumbai", 19.08, 72.88, "43003"],
+    ["chennai", "Chennai", 13.08, 80.27, "43279"],
+    ["kolkata", "Kolkata", 22.57, 88.36, "42809"],
+    ["bengaluru", "Bengaluru", 12.97, 77.59, "43295"],
+    ["hyderabad", "Hyderabad", 17.39, 78.49, "43128"],
+    ["ahmedabad", "Ahmedabad", 23.02, 72.57, "42647"],
+    ["guwahati", "Guwahati", 26.14, 91.74, "42410"]
+  ].map(([id, name, lat, lon, station]) => ({id, name, lat, lon, station}));
+
+  const modelIds = {GFS: "gfs_global", ECMWF: "ecmwf_ifs025", ICON: "icon_global"};
+  const fields = {temp: "temperature_2m_max", low: "temperature_2m_min", rain: "precipitation_sum", wind: "wind_speed_10m_max"};
+  const bounds = {temp: [-95, 65], low: [-95, 65], rain: [0, 2500], wind: [0, 500]};
+  let saved;
+
+  function cityFor(input) {
+    const id = typeof input === "string" ? input : input?.id;
+    const city = cities.find(item => item.id === id);
+    if (!city) throw new Error("Unknown forecast location");
+    return city;
+  }
+
+  const inflight=new Map();
+  const searches=new Map();
+  function request(url,params,timeout=9000,signal){
+    const target=new URL(url,document.baseURI);
+    if(params)target.search=new URLSearchParams(params);
+    const key=target.href;
+    if(!signal&&inflight.has(key))return inflight.get(key);
+    const task=(async()=>{
+      const deadline=AbortSignal.timeout(timeout);
+      const combined=signal?AbortSignal.any([signal,deadline]):deadline;
+      for(let attempt=0;attempt<2;attempt++){
+        const response=await fetch(target,{signal:combined,cache:"no-store"});
+        if(response.ok)return response.json();
+        if(attempt||![502,503,504].includes(response.status)||response.headers.has("Retry-After"))
+          throw Error("HTTP "+response.status);
+        await new Promise(resolve=>setTimeout(resolve,450+Math.random()*350));
+      }
+    })();
+    if(signal)return task;
+    inflight.set(key,task);
+    const clear=()=>inflight.delete(key);
+    task.then(clear,clear);
+    return task;
+  }
+
+  async function snapshot(input) {
+    const city = cityFor(input);
+    saved ??= request("snapshot.json").catch(error => {
+      saved = null;
+      throw error;
+    });
+    return (await saved)[city.id];
+  }
+
+  function checked(value, metric) {
+    const [min, max] = bounds[metric];
+    return Number.isFinite(value) && value >= min && value <= max ? value : null;
+  }
+
+  // Only back off on confirmed access denials. Network failures can be transient.
+  let imdRetryAt=0;
+  async function imdForecast(city, today) {
+    if (!city.station||Date.now()<imdRetryAt) return null;
+    const payload = await request("https://city.imd.gov.in/api/cityweather.php", {id: city.station}, 4500).catch(error=>{
+      if(/^HTTP (401|403)$/.test(error.message))imdRetryAt=Date.now()+300000;
+      throw error;
+    });
+    const rows = Array.isArray(payload) ? payload : [payload];
+    const row = rows.find(item => String(item?.Station_Code) === city.station && item.Date === today);
+    const raw = row?.Todays_Forecast_Max_Temp;
+    if (raw == null || String(raw).trim() === "") return null;
+    return checked(Number(raw), "temp");
+  }
+
+  async function modelForecast(city, id) {
+    const {daily} = await request("https://api.open-meteo.com/v1/forecast", {
+      latitude: city.lat, longitude: city.lon, models: id, forecast_days: 7,
+      daily: Object.values(fields).join(","), timezone: "Asia/Kolkata"
+    });
+    if (!Array.isArray(daily?.time)) throw new Error("Missing forecast dates");
+    return daily.time.map((date, index) => {
+      const values = {};
+      for (const [metric, field] of Object.entries(fields)) {
+        values[metric] = checked(daily[field]?.[index], metric);
+      }
+      return {date, values};
+    });
+  }
+
+  function blend(models, metric, weights) {
+    let total = 0, mass = 0, sum = 0, count = 0;
+    for (const [model, values] of Object.entries(models)) {
+      const value = values[metric];
+      if (value === null) continue;
+      const weight = weights?.[model] ?? 1;
+      total += value * weight;
+      mass += weight;
+      sum += value;
+      count++;
+    }
+    if (!count) return null;
+    return Math.round(10 * (mass ? total / mass : sum / count)) / 10;
+  }
+
+  const calibrationCache = new Map();
+  async function calibrate(city,today) {
+    const priorDate = days => new Date(Date.parse(today+"T00:00:00Z")-days*86400000).toISOString().slice(0,10);
+    const key=city.id+"/"+today;
+    if(calibrationCache.has(key)) return calibrationCache.get(key);
+    const params={latitude:city.lat,longitude:city.lon,timezone:"Asia/Kolkata",start_date:priorDate(36),end_date:priorDate(9)};
+    const hourly=["temperature_2m","precipitation","wind_speed_10m"];
+    const [ref,past]=await Promise.all([
+      request("https://archive-api.open-meteo.com/v1/archive",{...params,models:"era5",daily:Object.values(fields).join(",")},15000),
+      request("https://previous-runs-api.open-meteo.com/v1/forecast",{...params,models:Object.values(modelIds).join(","),hourly:hourly.map(f=>f+"_previous_day1").join(",")},15000)
+    ]);
+    const groups=new Map();
+    past.hourly.time.forEach((t,i)=>{
+      const day=t.slice(0,10);
+      if(!groups.has(day))groups.set(day,[]);
+      groups.get(day).push(i);
+    });
+    const result={};
+    for(const metric of Object.keys(fields)){
+      const field={temp:hourly[0],low:hourly[0],rain:hourly[1],wind:hourly[2]}[metric];
+      const rows=[];
+      ref.daily.time.forEach((date,i)=>{
+        const ids=groups.get(date),actual=ref.daily[fields[metric]]?.[i];
+        if(ids?.length!==24 || !Number.isFinite(actual))return;
+        const values=Object.values(modelIds).map(model=>{
+          const series=past.hourly[field+"_previous_day1_"+model];
+          const xs=ids.map(j=>series?.[j]);
+          if(!xs.every(Number.isFinite))return null;
+          if(metric==="rain")return xs.reduce((a,b)=>a+b,0);
+          return metric==="low"?Math.min(...xs):Math.max(...xs);
+        });
+        if(values.every(Number.isFinite))rows.push({date,actual,values});
+      });
+      if(rows.length<14)continue;
+      const trainN=Math.floor(rows.length*.75),train=rows.slice(0,trainN),test=rows.slice(trainN);
+      const error=(row,w)=>row.values.reduce((v,x,i)=>v+x*w[i],0)-row.actual;
+      const uniform=[1/3,1/3,1/3];
+      let weights=uniform;
+      const mse=w=>train.reduce((v,row)=>v+error(row,w)**2,0);
+      let best=mse(weights);
+      for(let a=0;a<=20;a++)for(let b=0;b<=20-a;b++){
+        const w=[a/20,b/20,(20-a-b)/20],score=mse(w);
+        if(score<best-1e-10){weights=w;best=score;}
+      }
+      const mae=w=>test.reduce((sum,r)=>sum+Math.abs(error(r,w)),0)/test.length;
+      result[metric]={weights:Object.fromEntries(Object.keys(modelIds).map((k,i)=>[k,weights[i]])),
+        trainN,n:test.length,testStart:test[0].date,testEnd:test.at(-1).date,mae:mae(weights),baselineMae:mae(uniform)};
+    }
+    if(Object.keys(result).length)calibrationCache.set(key,result);
+    if(calibrationCache.size>32)calibrationCache.delete(calibrationCache.keys().next().value);
+    return result;
+  }
+
+  async function load(input) {
+    const city = cityFor(input);
+    const today = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(new Date());
+    const [baseline, imd, runs, calibration] = await Promise.all([
+      snapshot(city).catch(() => null), imdForecast(city, today).catch(() => null),
+      Promise.allSettled(Object.values(modelIds).map(id => modelForecast(city, id))),
+      calibrate(city,today).catch(()=>({}))
+    ]);
+    const evaluation = {...baseline?.evaluation,...calibration};
+    const byDate = new Map();
+    runs.forEach((run, index) => {
+      if (run.status !== "fulfilled") return;
+      const name = Object.keys(modelIds)[index];
+      for (const {date, values} of run.value) {
+        if (date < today || !Object.values(values).some(Number.isFinite)) continue;
+        if (!byDate.has(date)) byDate.set(date, {});
+        byDate.get(date)[name] = values;
+      }
+    });
+    if (!byDate.size && imd === null) {
+      if (baseline) return baseline;
+      throw new Error("Forecast providers and saved forecast are unavailable.");
+    }
+    if (imd !== null && !byDate.has(today)) byDate.set(today, {});
+    const days = [...byDate.keys()].sort().map(date => {
+      const models = byDate.get(date);
+      const day = {date, models};
+      for (const metric of Object.keys(fields)) {
+        day[metric] = blend(models, metric, evaluation[metric]?.weights);
+      }
+      if (date === today && imd !== null) {
+        day.blendTemp = day.temp;
+        day.temp = imd;
+        models.IMD = {temp: imd, wind: null, rain: null};
+      }
+      return day;
+    });
+    return {
+      days, evaluation, method: Object.values(evaluation).some(Boolean) ? "Calibrated blend" : "Equal-weight blend",
+      updated: new Date().toISOString(), source: "Live",
+      provider: imd === null ? "Open-Meteo" : "IMD + Open-Meteo",
+      imd: imd === null ? null : "IMD supplies today's maximum temperature"
+    };
+  }
+
+  async function searchCities(name,signal) {
+    const key=name.trim().toLowerCase(),saved=searches.get(key);
+    if(saved&&Date.now()-saved.at<3600000)return saved.values;
+    const data = await request("https://geocoding-api.open-meteo.com/v1/search",
+      {name, count:50, language:"en"},9000,signal);
+    const named = (data.results || []).map(p => {
+      if (!/^\d/.test(p.name)) return p;
+      const alias = p.name.match(/\(([^()]+)\)$/);
+      return alias ? {...p, name:alias[1]} : null;
+    });
+    const values=named.filter(p => p && englishPlaceText(p.name) &&
+      Number.isFinite(p.latitude) && Number.isFinite(p.longitude)).map(p => ({
+        id:"geo-"+p.id, name:p.name, lat:p.latitude, lon:p.longitude,
+        label:[p.name,p.admin1,p.country].filter(englishPlaceText).join(", ")
+      }));
+    searches.set(key,{values,at:Date.now()});
+    if(searches.size>32)searches.delete(searches.keys().next().value);
+    return values;
+  }
+  async function airQuality(city) {
+    const {current} = await request("https://air-quality-api.open-meteo.com/v1/air-quality", {
+      latitude:city.lat, longitude:city.lon, current:"us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,carbon_monoxide", timezone:"Asia/Kolkata"
+    });
+    if (!Number.isFinite(current?.us_aqi) || current.us_aqi < 0 || !current.time)
+      throw new Error("Missing AQI estimate");
+    return {pollutants:current,value:Math.round(current.us_aqi),time:current.time};
+  }
+  window.AtlasData = {cities, modelIds:Object.freeze(modelIds), snapshot, load, searchCities, airQuality};
+})();

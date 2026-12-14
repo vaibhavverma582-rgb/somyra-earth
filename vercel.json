@@ -1,0 +1,143 @@
+{
+  "framework": null,
+  "buildCommand": "",
+  "installCommand": "",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/observations/fires",
+      "destination": "https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_24h.csv"
+    },
+    {
+      "source": "/observations/cyclones",
+      "destination": "https://www.gdacs.org/xml/rss.xml"
+    },
+    {
+      "source": "/grids/gfs25",
+      "destination": "https://thredds.ucar.edu/thredds/ncss/grid/grib/NCEP/GFS/Global_0p25deg/Best"
+    },
+    {
+      "source": "/grids/gfs50",
+      "destination": "https://thredds.ucar.edu/thredds/ncss/grid/grib/NCEP/GFS/Global_0p5deg/Best"
+    },
+    {
+      "source": "/grids/hycom",
+      "destination": "https://ncss.hycom.org/thredds/ncss/grid/FMRC_ESPC-D-V02_ice/FMRC_ESPC-D-V02_ice_best.ncd"
+    },
+    {
+      "source": "/grids/oisst/:year(\\d{4})",
+      "destination": "https://psl.noaa.gov/thredds/ncss/grid/Datasets/noaa.oisst.v2.highres/sst.day.anom.:year.nc"
+    },
+    {
+      "source": "/observations/metar",
+      "destination": "https://aviationweather.gov/api/data/metar"
+    },
+    {
+      "source": "/observations/surface-lows",
+      "destination": "https://www.wpc.ncep.noaa.gov/discussions/codsus_hr"
+    },
+    {
+      "source": "/observations/nhc",
+      "destination": "https://www.nhc.noaa.gov/CurrentStorms.json"
+    },
+    {
+      "source": "/observations/cyclone-geometry/:event([0-9]+)/:episode([0-9]+)",
+      "destination": "https://www.gdacs.org/gdacsapi/api/polygons/getgeometry?eventtype=TC&eventid=:event&episodeid=:episode"
+    },
+    {
+      "source": "/observations/southern-ocean",
+      "destination": "https://tgftp.nws.noaa.gov/data/raw/fq/fqps46.nzkl..txt"
+    },
+    {
+      "source": "/observations/south-pacific",
+      "destination": "https://tgftp.nws.noaa.gov/data/raw/fq/fqps01.nffn..txt"
+    },
+    {
+      "source": "/observations/south-africa",
+      "destination": "https://tgftp.nws.noaa.gov/data/raw/fq/fqza31.fapr..txt"
+    },
+    {
+      "source": "/observations/north-atlantic",
+      "destination": "https://tgftp.nws.noaa.gov/data/raw/fq/fqnt21.egrr..txt"
+    },
+    {
+      "source": "/observations/west-pacific",
+      "destination": "https://tgftp.nws.noaa.gov/data/raw/ww/wwjp27.rjtd..txt"
+    },
+    {
+      "source": "/observations/australia-ne",
+      "destination": "https://tgftp.nws.noaa.gov/data/raw/fq/fqau20.ammc..txt"
+    },
+    {
+      "source": "/observations/australia-se",
+      "destination": "https://tgftp.nws.noaa.gov/data/raw/fq/fqau22.ammc..txt"
+    },
+    {
+      "source": "/observations/cyclone-metadata/:event([0-9]+)/:file",
+      "destination": "https://www.gdacs.org/contentdata/resources/TC/:event/:file"
+    },
+    {
+      "source": "/observations/cyclone-report/:event([0-9]+)/:episode([0-9]+)",
+      "destination": "https://www.gdacs.org/Cyclones/report.aspx?eventtype=TC&eventid=:event&episodeid=:episode"
+    },
+    {
+      "source": "/observations/imd-products",
+      "destination": "https://dss.imd.gov.in/dwr_img/GIS/marine.php?action=cyclone_geojson_files"
+    },
+    {
+      "source": "/observations/imd/:file",
+      "destination": "https://dss.imd.gov.in/dwr_img/GIS/Cyclone/archive/marine/:file"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    },
+    {
+      "source": "/:asset*.(js|css)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/:asset*.(png|webp|jpg)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/:file(storm-geography|plate-boundaries).json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
+      "source": "/snapshot.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300, must-revalidate"
+        }
+      ]
+    }
+  ]
+}

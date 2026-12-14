@@ -1,0 +1,9 @@
+.openai/
+.vercel/
+**/__pycache__/
+*.pyc
+tests/
+serve_atlas.py
+build_snapshot.py
+build_standalone.py
+*.md

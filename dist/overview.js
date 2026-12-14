@@ -1,0 +1,197 @@
+const Overview=(()=>{
+  const get=id=>document.getElementById(id), valid=Number.isFinite;
+  function pair(label,value){
+    const box=document.createElement("div"), title=document.createElement("span"), num=document.createElement("b");
+    title.textContent=label;num.textContent=value;
+    box.append(title,num);return box;
+  }
+  function details(city,h,time,d,air,read,clock){
+    const coord=(n,pos,neg)=>Math.abs(n).toFixed(2)+"° "+(n<0?neg:pos);
+    get("geoInfo").textContent=coord(city.lat,"N","S")+", "+coord(city.lon,"E","W")+
+      (valid(h?.elevation)?"   |   Elev. "+Math.round(h.elevation)+" m":"")+"   |   IST (UTC+5:30)";
+    const current=k=>read(h,k,time),direction=current("wind_direction_10m");
+    const compass=valid(direction)?"N NE E SE S SW W NW".split(" ")[Math.round(direction/45)%8]:"";
+    const metric=(n,u)=>valid(n)?Number(n.toFixed(1))+" "+u:"—";
+    const range=valid(d?.temp)&&valid(d?.low)?d.temp-d.low:null;
+    get("metrics").replaceChildren(pair("Day high",metric(d?.temp,"°C")),pair("Night low",metric(d?.low,"°C")),
+      pair("Daily range",metric(range,"°C")),pair("Precipitation",metric(d?.rain,"mm")),
+      pair("Wind",metric(current("wind"),"km/h")+" "+compass),pair("Cloud cover",metric(current("cloud"),"%")));
+    const i=h?.time.indexOf(time), prev=h?.pressure_msl?.[i-3], pressure=current("msl"),uv=current("uv_index");
+    const delta=valid(prev)&&valid(pressure)?pressure-prev:null;
+    const notes=["",compass,valid(delta)?(delta>0?"+":"")+delta.toFixed(1)+" hPa (3h)":"",
+      valid(uv)?uv<3?"Low":uv<6?"Moderate":uv<8?"High":uv<11?"Very high":"Extreme":""];
+    [...get("conditions").children].forEach((tile,j)=>{
+      if(notes[j]){const note=document.createElement("small");note.textContent=notes[j];tile.append(note);}
+    });
+    const scale=get("airScale"),aq=air?.value;
+    scale.hidden=!valid(aq);
+    if(valid(aq)){
+      const limits=[0,50,100,150,200,300,500],v=Math.min(aq,500);
+      const j=limits.findIndex((limit,k)=>k>0&&limit>=v);
+      scale.style.setProperty("--position",(j-1+(v-limits[j-1])/(limits[j]-limits[j-1]))*100/6+"%");
+      get("aqi").style.setProperty("--risk",["#008451","#977000","#c35500","#d62424","#9837bd","#961c4e"][j-1]);
+    }else get("aqi").style.removeProperty("--risk");
+    const pollutants=[];
+    for(const [name,key] of [["PM₂.₅","pm2_5"],["PM₁₀","pm10"],["NO₂","nitrogen_dioxide"],["O₃","ozone"],["CO","carbon_monoxide"]]){
+      const value=air?.pollutants?.[key];
+      if(valid(value))pollutants.push(pair(name,key==="carbon_monoxide"?Number((value/1000).toFixed(3))+" mg/m³":value+" µg/m³"));
+    }
+    get("pollutants").replaceChildren(...pollutants);
+    const daily=h?.daily,k=daily?.time.indexOf(time.slice(0,10));
+    const minutes=Math.round(daily?.daylight_duration?.[k]/60);
+    const sunTime=stamp=>stamp?clock(stamp):"—";
+    get("solar").replaceChildren(pair("Sunrise",sunTime(daily?.sunrise?.[k])),pair("Sunset",sunTime(daily?.sunset?.[k])),
+      pair("Daylight",valid(minutes)?Math.floor(minutes/60)+" h "+minutes%60+" m":"—"));
+  }
+
+  // Keep the plot aligned with the hours currently in view, including after resize.
+  let paint=()=>{},queued=false;
+  function schedule(){
+    if(queued)return;
+    queued=true;
+    requestAnimationFrame(()=>{queued=false;paint();});
+  }
+  function trend(strip,times,h,read,clock,now){
+    const graph=get("heatTrend");
+    let previousStart=-1,previousWidth=-1;
+    paint=()=>{
+      const w=graph.clientWidth,first=strip.firstElementChild;
+      if(!w||!times.length||!first){graph.replaceChildren();return;}
+      const step=(strip.children[1]?.offsetLeft-first.offsetLeft)||first.offsetWidth;
+      const start=Math.max(0,Math.round(strip.scrollLeft/step));
+      if(start===previousStart&&w===previousWidth)return;
+      previousStart=start;previousWidth=w;
+      const count=Math.max(2,Math.round((w+12)/step));
+      const hours=times.slice(start,start+count), values=hours.map(t=>read(h,"temp",t));
+      const data=values.filter(valid);
+      if(!data.length){graph.replaceChildren();return;}
+      const tick=Math.max(1,Math.ceil((Math.max(...data)-Math.min(...data)+2)/5));
+      const low=Math.floor((Math.min(...data)-1)/tick)*tick;
+      const n=Math.ceil((Math.max(...data)+1-low)/tick);
+      const y=v=>122-100*(v-low)/(n*tick);
+      let markup='<defs><linearGradient id="tempFill" x2="0" y2="1"><stop stop-color="#24adff" stop-opacity=".49"/><stop offset="1" stop-color="#24adff" stop-opacity=".05"/></linearGradient></defs>';
+      for(let j=0;j<=n;j++){
+        const v=low+j*tick;
+        markup+='<path stroke="currentColor" opacity=".14" d="M44 '+y(v)+' H'+w+'"/><text x="37" y="'+(y(v)+4)+'" text-anchor="end">'+v+'°C</text>';
+      }
+      let prev=null,labels="";
+      values.forEach((v,j)=>{
+        const x=62+(w-98)*j/Math.max(1,hours.length-1);
+        const t=hours[j]===now?"Now":clock(hours[j]).replace(":00","");
+        labels+='<text x="'+x+'" y="144">'+t+'</text>';
+        if(!valid(v)){prev=null;return;}
+        const pos=x+" "+y(v);
+        if(prev){
+          markup+='<path fill="url(#tempFill)" d="M'+prev.x+' 122 L'+prev.pos+' '+pos+' V122Z"/><path stroke="#098cf2" stroke-width="2.5" d="M'+prev.pos+' L'+pos+'"/>';
+        }
+        labels+='<circle cx="'+x+'" cy="'+y(v)+'" r="5" stroke="white" fill="#0697ed"><title>'+t+' · '+v+'°C</title></circle><text font-weight="700" x="'+x+'" y="'+(y(v)-10)+'">'+Math.round(v)+'°</text>';
+        prev={pos,x};
+      });
+      graph.innerHTML='<svg width="100%" height="151" role="img" aria-label="Hourly temperature in degrees Celsius, IST" fill="currentColor" text-anchor="middle">'+markup+labels+'</svg>';
+    };
+    schedule();
+  }
+  function setupStrip(id, heading, unit){
+    const strip=get(id), nav=document.createElement("div");
+    nav.className="forecast-nav";
+    const arrows=[-1,1].map(direction=>{
+      const button=document.createElement("button");
+      button.type="button";
+      button.title=(direction<0?"Previous ":"Next ")+unit;
+      button.setAttribute("aria-label",button.title);
+      button.setAttribute("aria-controls",id);
+      button.innerHTML='<svg aria-hidden="true" viewBox="0 0 20 20"><path d="'+
+        (direction<0?"M12 4l-6 6 6 6":"M8 4l6 6-6 6")+'"/></svg>';
+      button.onclick=()=>{
+        const x=strip.scrollLeft;
+        const positions=[...strip.children].map(card=>card.offsetLeft-strip.firstElementChild.offsetLeft);
+        const target=direction<0?positions.reverse().find(p=>p<x-1):positions.find(p=>p>x+1);
+        strip.scrollTo({left:target??(direction<0?0:strip.scrollWidth),
+          behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+      };
+      nav.append(button);
+      return button;
+    });
+    if(heading)document.querySelector(heading).append(nav);
+    else{
+      // Keep the navigation arrows fixed outside the scrollable links.
+      nav.className="workspace-strip";
+      strip.before(nav);
+      nav.insertBefore(strip,arrows[1]);
+      strip.addEventListener("dragstart",e=>e.preventDefault());
+      function reveal(){
+        const active=strip.querySelector("[aria-current]");
+        if(!active)return;
+        const left=active.offsetLeft-strip.firstElementChild.offsetLeft;
+        const right=left+active.offsetWidth;
+        if(left<strip.scrollLeft||right>strip.scrollLeft+strip.clientWidth){
+          strip.scrollTo({left:Math.min(left,Math.max(0,right-strip.clientWidth)),
+            behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+        }
+      }
+      function layout(){
+        const end=strip.lastElementChild;
+        const width=end.offsetLeft-strip.firstElementChild.offsetLeft+end.offsetWidth;
+        const overflow=width>nav.clientWidth;
+        if(nav.classList.contains("overflowing")!==overflow){
+          nav.classList.toggle("overflowing",overflow);
+          requestAnimationFrame(reveal);
+        }else reveal();
+      }
+      const resize=new ResizeObserver(layout);
+      resize.observe(nav);
+      for(const link of strip.children)resize.observe(link);
+      let revealFrame;
+      new MutationObserver(()=>{
+        if(nav.classList.contains("overflowing")&&!revealFrame)revealFrame=requestAnimationFrame(()=>{revealFrame=0;reveal();});
+      }).observe(strip,{attributes:true,attributeFilter:["aria-current"],subtree:true});
+    }
+    function update(){
+      arrows[0].disabled=strip.scrollLeft<=1;
+      arrows[1].disabled=strip.scrollLeft>=strip.scrollWidth-strip.clientWidth-1;
+    }
+    strip.addEventListener("scroll",update,{passive:true});
+    new ResizeObserver(update).observe(strip);
+    let frame;
+    new MutationObserver(()=>{
+      if(!frame)frame=requestAnimationFrame(()=>{frame=0;update();});
+    }).observe(strip,{childList:true});
+
+    // Native touch scrolling retains momentum and vertical page gestures.
+    let drag=null, suppressClick=false;
+    strip.addEventListener("pointerdown",e=>{
+      suppressClick=false;
+      if(e.pointerType!=="mouse"||e.button!==0)return;
+      drag={id:e.pointerId,x:e.clientX,left:strip.scrollLeft};
+    });
+    strip.addEventListener("pointermove",e=>{
+      if(drag?.id!==e.pointerId)return;
+      if(!(e.buttons&1)){finish(e);return;}
+      const dx=e.clientX-drag.x;
+      if(!suppressClick){
+        if(Math.abs(dx)<5)return;
+        strip.setPointerCapture(e.pointerId);
+        strip.classList.add("dragging");
+        suppressClick=true;
+      }
+      strip.scrollLeft=drag.left-dx;
+    });
+    function finish(e){
+      if(drag?.id!==e.pointerId)return;
+      drag=null;
+      strip.classList.remove("dragging");
+    }
+    for(const event of ["pointerup","pointercancel","lostpointercapture"])strip.addEventListener(event,finish);
+    strip.addEventListener("pointerleave",e=>{if(!strip.hasPointerCapture(e.pointerId))finish(e);});
+    strip.addEventListener("click",e=>{
+      if(suppressClick&&e.detail){e.preventDefault();e.stopPropagation();}
+      suppressClick=false;
+    },true);
+  }
+  setupStrip("workspaceTabs",null,"section");
+  setupStrip("hours",".hour-heading","hour");
+  setupStrip("outlook","#daily .panelhead","day");
+  get("hours").addEventListener("scroll",schedule,{passive:true});
+  new ResizeObserver(schedule).observe(get("hours"));
+  return {details,trend};
+})();
