@@ -98,7 +98,7 @@ const AtlasMap = (() => {
       end_date:new Date(Date.parse(day+"T12:00Z")+(days-1)*86400000).toISOString().slice(0,10)};
     if(sea) args.cell_selection="sea";
     if(model)args.models=model;
-    if(variables.includes("weather_code")) args.daily="weather_code,sunrise,sunset,daylight_duration,precipitation_probability_max";
+    if(variables.includes("weather_code")) args.daily="weather_code,sunrise,sunset,daylight_duration,precipitation_probability_max,temperature_2m_max,temperature_2m_min,precipitation_sum";
     const cacheKey=(sea?"marine:":"forecast:")+JSON.stringify(args);
     if(force)batches.delete(cacheKey);
     return cached(cacheKey,async()=>{

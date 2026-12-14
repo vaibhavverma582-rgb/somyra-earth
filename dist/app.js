@@ -350,7 +350,9 @@ function render(){
     el("aqCategory").textContent=Number.isFinite(aq)?category:r.pending?.has("aqi")?"Loading…":"Unavailable";
     waiting(el("aqCategory"),!Number.isFinite(aq)&&r.pending?.has("aqi"));
     el("aqiTime").textContent=r.aqi?"CAMS · "+atlasLocalStamp(r.aqi.time)+" IST"+(r.errors?.aqi?" · refresh failed":""):"";
-    Overview.details(city,h,time,dailyBlend(d),r.aqi,read,atlasClock);
+    const summary=overviewDay(d,h,day);
+    Overview.details(city,h,time,summary,r.aqi,read,atlasClock);
+    el("metrics").title=summary?.fallback?"Missing daily blend values supplied by Open-Meteo point forecast":"";
     const alerts=[],prob=read(h,"precipitation_probability"),wind=read(h,"wind");
     if(prob>=75)alerts.push(prob+"% precipitation chance at "+atlasClock(time));
     if(wind>=40)alerts.push("Strong winds · "+format(wind,"km/h")+" at "+atlasClock(time));
@@ -372,6 +374,31 @@ function render(){
 function dailyBlend(day){
   if(!day)return null;
   return {...day,temp:"blendTemp" in day?day.blendTemp:day.temp};
+}
+// Keep point forecast fallbacks out of model comparison and calibration.
+function overviewDay(day,h,date){
+  const blend=dailyBlend(day),valid=Number.isFinite;
+  if(!h||[blend?.temp,blend?.low,blend?.rain].every(valid))return blend;
+  const index=h.daily?.time?.indexOf(date)??-1;
+  let high=h.daily?.temperature_2m_max?.[index],low=h.daily?.temperature_2m_min?.[index];
+  let rain=h.daily?.precipitation_sum?.[index];
+  // Older responses may only have hourly values. Require a complete IST day.
+  if(![high,low,rain].every(valid)){
+    const start=h.time.indexOf(date+"T00:00");
+    if(start>=0&&Array.from({length:24},(_,i)=>i).every(i=>h.time[start+i]===date+"T"+String(i).padStart(2,"0")+":00")){
+      const temps=h.temperature_2m?.slice(start,start+24),amounts=h.precipitation?.slice(start,start+24);
+      if(temps?.length===24&&temps.every(valid)){
+        if(!valid(high))high=Math.max(...temps);
+        if(!valid(low))low=Math.min(...temps);
+      }
+      if(!valid(rain)&&amounts?.length===24&&amounts.every(n=>valid(n)&&n>=0))rain=amounts.reduce((sum,n)=>sum+n,0);
+    }
+  }
+  const result={...blend};
+  for(const [key,value] of Object.entries({temp:high,low,rain})){
+    if(!valid(result[key])&&valid(value)){result[key]=value;result.fallback=true;}
+  }
+  return result.fallback?result:blend;
 }
 // Grid spacing for the Open-Meteo products requested in data.js.
 const modelInfo={
@@ -465,11 +492,12 @@ function renderTimeline(dates,r){
   if(!inputs.every((v,i)=>v===timelineInputs[i])){
   timelineInputs=inputs;
   el("outlook").replaceChildren(...dates.map(v=>{
-    const d=dailyBlend(r.daily?.days.find(item=>item.date===v)),code=h?.daily?.weather_code?.[h.daily.time.indexOf(v)];
+    const d=overviewDay(r.daily?.days.find(item=>item.date===v),h,v),code=h?.daily?.weather_code?.[h.daily.time.indexOf(v)];
     const b=button(labelDate(v),()=>changeDay(v)),condition=document.createElement("span"),temps=document.createElement("strong"),rain=document.createElement("small");
     condition.append(conditionIcon(code,v+"T12:00"),weather(code)[1]);temps.textContent=d?format(d.temp,"°C")+" / "+format(d.low,"°C"):r.pending?.has("daily")?"":"Daily data unavailable";
     waiting(temps,!d&&r.pending?.has("daily"));const chance=h?.daily?.precipitation_probability_max?.[h.daily.time.indexOf(v)];
     rain.textContent=d?format(d.rain,"mm")+(Number.isFinite(chance)?" ("+chance+"%)":" precip."):"";
+    if(d?.fallback)b.title="Missing daily blend values supplied by Open-Meteo point forecast";
     b.append(condition,temps,rain);b.setAttribute("aria-pressed",v===day);return b;
   }));
   }
