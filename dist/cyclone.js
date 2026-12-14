@@ -678,7 +678,7 @@
       checkExpiry();
       if(chosen && drawn)observationRows(ordered[selectedIndex]);
       if(Date.now()-lastSurfacePoll>=900000)refresh();
-      else if(Date.now()-lastAdvisoryPoll>=300000)refresh(true);
+      else if(Date.now()-lastAdvisoryPoll>=(failed.includes('GDACS')?60000:300000))refresh(true);
     }
     let clock=setInterval(tick,30000);
     function syncClock(){

@@ -16,8 +16,28 @@ const CycloneData = (() => {
   const positive=value=>Number.isFinite(Number(value)) && Number(value)>0?Number(value):null;
   const endpoint = path => relay+'/observations/'+path;
   async function gdacs() {
-    const doc=new DOMParser().parseFromString(await read(endpoint('cyclones'),false),'application/xml');
-    if (!doc.querySelector('rss > channel')) throw Error('Invalid GDACS feed');
+    const original=endpoint('cyclones');
+    if (relay) return read(original,false).then(parseFeed);
+    // Start the original RSS route on failure or after six seconds of waiting.
+    const controller=new AbortController();
+    async function attempt(url){
+      const response=await fetch(url,{cache:'no-cache',signal:controller.signal});
+      if(!response.ok)throw Error('GDACS unavailable');
+      return parseFeed(await response.text());
+    }
+    let startBackup;
+    const backup=new Promise(resolve=>{startBackup=resolve;}).then(()=>attempt(original));
+    const delay=setTimeout(startBackup,6000);
+    const primary=attempt('/api/gdacs').catch(error=>{startBackup();throw error;});
+    const timeout=setTimeout(()=>controller.abort(),28000);
+    try{return await Promise.any([primary,backup]);}
+    finally{clearTimeout(delay);clearTimeout(timeout);controller.abort();}
+  }
+  function parseFeed(xml) {
+    const doc=new DOMParser().parseFromString(xml,'application/xml');
+    if (doc.querySelector('parsererror') || !doc.querySelector('rss > channel') ||
+        (!doc.getElementsByTagNameNS('http://www.gdacs.org','eventtype').length &&
+         !doc.documentElement.hasAttribute('data-cyclone-only'))) throw Error('Invalid GDACS feed');
     return [...doc.querySelectorAll('item')].flatMap(item=>{
       const field=k=>item.getElementsByTagNameNS('http://www.gdacs.org',k)[0]?.textContent.trim();
       if(field('eventtype')!=='TC') return [];
