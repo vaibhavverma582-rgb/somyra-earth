@@ -15,7 +15,7 @@ function createAtlasView({ns,x,y,ocean,layers,series,sample,value},...args){
       return Math.round(a+(b-a)*f);
     });
   }
-  function mount(selectPoint,setTime){
+  function mount(selectPoint,setTime,locate){
     const svg=node("svg",{viewBox:"0 0 760 475",preserveAspectRatio:"xMidYMid slice",overflow:"hidden",role:"group","aria-label":"Interactive India weather map. Use the mouse wheel or zoom buttons to zoom, and drag to pan."});
     // The old raster baked in a second political outline. Keep geography
     // separate from the India-view country and union-territory vectors.
@@ -189,10 +189,7 @@ function createAtlasView({ns,x,y,ocean,layers,series,sample,value},...args){
         control("fullscreen").focus({preventScroll:true});
       };
     });
-    control("locate").onclick=()=>{
-      if(!navigator.geolocation){control("placeStatus").textContent="Geolocation unavailable.";return;}
-      navigator.geolocation.getCurrentPosition(p=>selectPoint(p.coords.latitude,p.coords.longitude,true),()=>{control("placeStatus").textContent="Location unavailable. Search for a place or select it on the map.";},{maximumAge:0,timeout:20000,enableHighAccuracy:true});
-    };
+    control("locate").onclick=locate;
     const midnight=()=>new Date(Date.now()+19800000).toISOString().slice(0,10)+"T00:00";
     const hourStamp=hour=>new Date(Date.parse(midnight()+"Z")+hour*3600000).toISOString().slice(0,16);
     function seek(hour){setTime(hourStamp(hour),Boolean(playing));}
