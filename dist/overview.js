@@ -1,5 +1,21 @@
 const Overview=(()=>{
   const get=id=>document.getElementById(id), valid=Number.isFinite;
+  get("aqInfo").onclick=()=>{
+    const legend=get("aqLegend");
+    legend.hidden=!legend.hidden;
+    get("aqInfo").setAttribute("aria-expanded",String(!legend.hidden));
+  };
+  function solarItem(label,value,kind){
+    const item=pair(label,value);
+    const icon=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    icon.setAttribute("viewBox","0 0 32 32");
+    icon.setAttribute("aria-hidden","true");
+    icon.innerHTML=kind==="clock"?'<circle cx="16" cy="16" r="12"/><path d="M16 9v8l5 2"/>':
+      '<path d="M2 24h28M8 21a8 8 0 0 1 16 0M2 18h2m2-9 2 2m16 0 2-2m2 9h2M16 2v8"/>'+
+      (kind==="rise"?'<path d="m13 5 3-3 3 3"/>':'<path d="m13 7 3 3 3-3"/>');
+    item.prepend(icon);
+    return item;
+  }
   function pair(label,value){
     const box=document.createElement("div"), title=document.createElement("span"), num=document.createElement("b");
     title.textContent=label;num.textContent=value;
@@ -24,24 +40,25 @@ const Overview=(()=>{
       if(notes[j]){const note=document.createElement("small");note.textContent=notes[j];tile.append(note);}
     });
     const scale=get("airScale"),aq=air?.value;
-    scale.hidden=!valid(aq);
+    scale.classList.toggle("empty",!valid(aq));
     if(valid(aq)){
-      const limits=[0,50,100,150,200,300,500],v=Math.min(aq,500);
+      const limits=[0,50,100,150,200,300,500],v=Math.max(0,Math.min(aq,500));
       const j=limits.findIndex((limit,k)=>k>0&&limit>=v);
-      scale.style.setProperty("--position",(j-1+(v-limits[j-1])/(limits[j]-limits[j-1]))*100/6+"%");
-      get("aqi").style.setProperty("--risk",["#008451","#977000","#c35500","#d62424","#9837bd","#961c4e"][j-1]);
+      const angle=-90+(j-1+(v-limits[j-1])/(limits[j]-limits[j-1]))*30;
+      get("aqNeedle").style.transform="rotate("+angle+"deg)";
+      get("aqi").style.setProperty("--risk",["#007544","#846000","#ae4800","#bd2935","#8835a5","#811b42"][j-1]);
     }else get("aqi").style.removeProperty("--risk");
     const pollutants=[];
     for(const [name,key] of [["PM₂.₅","pm2_5"],["PM₁₀","pm10"],["NO₂","nitrogen_dioxide"],["O₃","ozone"],["CO","carbon_monoxide"]]){
       const value=air?.pollutants?.[key];
-      if(valid(value))pollutants.push(pair(name,key==="carbon_monoxide"?Number((value/1000).toFixed(3))+" mg/m³":value+" µg/m³"));
+      pollutants.push(pair(name,!valid(value)?"—":key==="carbon_monoxide"?Number((value/1000).toFixed(3))+" mg/m³":value+" µg/m³"));
     }
     get("pollutants").replaceChildren(...pollutants);
     const daily=h?.daily,k=daily?.time.indexOf(time.slice(0,10));
-    const minutes=Math.round(daily?.daylight_duration?.[k]/60);
+    const duration=daily?.daylight_duration?.[k],minutes=valid(duration)?Math.round(duration/60):NaN;
     const sunTime=stamp=>stamp?clock(stamp):"—";
-    get("solar").replaceChildren(pair("Sunrise",sunTime(daily?.sunrise?.[k])),pair("Sunset",sunTime(daily?.sunset?.[k])),
-      pair("Daylight",valid(minutes)?Math.floor(minutes/60)+" h "+minutes%60+" m":"—"));
+    get("solar").replaceChildren(solarItem("Sunrise",sunTime(daily?.sunrise?.[k]),"rise"),solarItem("Sunset",sunTime(daily?.sunset?.[k]),"set"),
+      solarItem("Daylight",valid(minutes)?Math.floor(minutes/60)+" h "+minutes%60+" m":"—","clock"));
   }
 
   // Keep the plot aligned with the hours currently in view, including after resize.

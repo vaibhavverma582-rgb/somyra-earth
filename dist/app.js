@@ -267,8 +267,9 @@ function render(){
     el("layerReading").textContent=layer==="temp"||layer==="fire"?"":layer==="sst"&&!AtlasMap.ocean(city.lat,city.lon)?"SST is available over the ocean." : "Open-Meteo point forecast · "+name+" · "+(layer==="sst"&&!r.sea&&!r.seaError?"Loading…":format(sv,layer==="rain"?"mm":unit));
     const aq=r.aqi?.value;
     const category=aq<=50?"Good":aq<=100?"Moderate":aq<=150?"Unhealthy for sensitive groups":aq<=200?"Unhealthy":aq<=300?"Very unhealthy":"Hazardous";
-    el("aqi").textContent=Number.isFinite(aq)?aq+" · "+category:r.pending?.has("aqi")?"":"Unavailable";
-    waiting(el("aqi"),!Number.isFinite(aq)&&r.pending?.has("aqi"));
+    el("aqNumber").textContent=Number.isFinite(aq)?aq:"—";
+    el("aqCategory").textContent=Number.isFinite(aq)?category:r.pending?.has("aqi")?"Loading…":"Unavailable";
+    waiting(el("aqCategory"),!Number.isFinite(aq)&&r.pending?.has("aqi"));
     el("aqiTime").textContent=r.aqi?"CAMS · "+atlasLocalStamp(r.aqi.time)+" IST"+(r.errors?.aqi?" · refresh failed":""):"";
     Overview.details(city,h,time,dailyBlend(d),r.aqi,read,atlasClock);
     const alerts=[],prob=read(h,"precipitation_probability"),wind=read(h,"wind");

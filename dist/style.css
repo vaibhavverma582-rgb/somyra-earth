@@ -574,22 +574,49 @@ body[data-page=workspace] #metrics,#solar{display:grid;grid-template-columns:rep
 #metrics>div:nth-child(4) span:before{content:"☂︎"}
 #metrics>div:nth-child(5) span:before{content:"≋"}
 #metrics>div:nth-child(6) span:before{content:"☁︎"}
-#solar,.grid .detail .air-quality{border:1px solid var(--edge);border-radius:16px;margin:6px -9px;background:color-mix(in srgb,var(--surface) 70%,transparent)}
-.grid .detail .air-quality{padding:11px 13px}
-.grid .air-quality .metric{padding:0;border:0;color:var(--ink);font-weight:600;align-items:center;gap:5px}
-#aqi{font-size:16px;border-radius:8px;padding:5px 9px;background:color-mix(in srgb,var(--risk,var(--secondary)) 11%,transparent);color:var(--risk,var(--secondary))}
-html[data-theme=dark] #aqi{color:color-mix(in srgb,var(--risk,var(--ink)) 55%,white)}
-#airScale{margin:14px 5px 10px}
-#airScale>div:first-child{height:13px;position:relative;border-radius:20px;background:linear-gradient(90deg,#00b871,#8ad200,#ffd21a,#ff9028,#ed4148,#af48cd,#742444)}
-#airScale i{position:absolute;left:var(--position);top:50%;transform:translate(-50%,-50%);width:21px;height:21px;border-radius:50%;border:3px solid white;box-shadow:0 1px 6px #17233866}
-.ticks,#pollutants{display:flex;justify-content:space-between;font-size:12px;gap:5px}
-.ticks{margin-top:7px}
-#pollutants{flex-wrap:wrap}
-#pollutants>div{background:var(--inset);border:1px solid var(--edge);border-radius:10px;padding:6px;flex:1 0 70px;color:var(--ink)}
-#pollutants b{font-size:12px}
-#aqiTime{display:block;font-size:11px;margin-top:5px}
-#solar span:before{content:"☀︎";color:#ff9c00}
-#solar div:last-child span:before,.hour-heading h3:before{content:"◷"}
+/* Forecast overview — air quality and solar times */
+.grid .detail :is(.air-quality,#solar){
+  border:1px solid var(--edge);border-radius:17px;margin:7px -9px;color:var(--ink);
+  background:linear-gradient(140deg,var(--surface),var(--inset));container-type:inline-size
+}
+html[data-theme=dark] .grid .detail :is(.air-quality,#solar){
+  background:radial-gradient(ellipse at 90% 0,#102844 0,transparent 68%),linear-gradient(130deg,#020d20,#031226);
+  border-color:#125179;box-shadow:inset 0 0 20px #0088d822;color:#f5f8ff
+}
+.grid .detail .air-quality{display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:5px 3%;padding:14px}
+.aq-dial{min-width:0;text-align:center}
+.aq-heading{font-size:clamp(11px,3.55cqi,15px);font-weight:700;white-space:nowrap}
+#aqInfo{display:inline-grid;place-items:center;background:none;color:inherit;border:1.4px solid currentColor;border-radius:50%;padding:0;width:1.25em;height:1.25em;min-height:0;font:bold .9em/1 Georgia;vertical-align:middle}
+.aq-meter{position:relative}#airScale{width:94%;max-width:210px;margin:9px auto 0;aspect-ratio:200/104;position:relative}
+.aq-arc{clip-path:inset(0 0 50%);position:absolute;inset:0 0 auto;aspect-ratio:1;border-radius:50%;background:conic-gradient(from 270deg,#00c85f,#69df25 30deg,#ffdf15 31deg,#ffc312 60deg,#ff9b12 61deg,#ff7627 90deg,#fa473f 91deg,#dc294b 120deg,#bd369e 121deg,#771eb8 150deg,#791058 151deg,#561137 180deg,transparent 180deg);mask:radial-gradient(closest-side,transparent 79%,black 80% 99%,transparent 100%)}
+#airScale svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#aqNeedle{transform-origin:100px 100px;filter:drop-shadow(0 1px 1.5px #00193288)}
+@media(prefers-reduced-motion:no-preference){#aqNeedle{transition:transform .55s cubic-bezier(.22,.8,.24,1)}}
+#airScale.empty .aq-arc{background:var(--edge)}
+#airScale.empty svg{display:none}
+#aqi{display:grid;justify-items:center;color:inherit;font-variant-numeric:tabular-nums}
+#aqNumber{position:absolute;bottom:1%;left:0;right:0;font-size:clamp(26px,9.2cqi,41px);font-weight:800;line-height:1;letter-spacing:-.045em;pointer-events:none}
+#aqCategory{display:block;max-width:100%;margin-top:7px;padding:5px 8px;border-radius:24px;font-size:clamp(10px,2.85cqi,12px);font-weight:650;line-height:1.25;color:white;background:var(--risk,#486078);box-shadow:inset 0 1px 4px #ffffff40,0 2px 9px color-mix(in srgb,var(--risk,transparent) 28%,transparent)}
+#pollutants{font-size:clamp(10px,3cqi,13px);min-width:0;align-self:stretch;display:grid;grid-template-rows:repeat(5,1fr);font-variant-numeric:tabular-nums}
+#pollutants>div{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 2px;--dot:#ff811c}
+#pollutants>div+div{border-top:1px solid color-mix(in srgb,var(--edge) 60%,transparent)}
+#pollutants>div:nth-child(2){--dot:#ffbe00}
+#pollutants>div:nth-child(3){--dot:#10bf6a}
+#pollutants>div:nth-child(4){--dot:#ffdb24}
+#pollutants>div:nth-child(5){--dot:#05c984}
+#pollutants span{white-space:nowrap;font-weight:600}
+#pollutants span:before{content:"";display:inline-block;vertical-align:middle;width:.78em;height:.78em;border-radius:50%;background:var(--dot);margin-right:.45em}
+#pollutants b{font-size:inherit;margin:0;line-height:1.25}
+#aqLegend,#aqiTime{grid-column:1/-1;font-size:11px;text-align:center;color:var(--secondary)}
+#aqiTime:empty{display:none}
+.grid .detail #solar{padding:8px 0}
+#solar>div{display:grid;grid-template-columns:auto auto;align-items:center;justify-content:center;column-gap:clamp(4px,2cqi,12px);text-align:left;font-size:clamp(10px,3cqi,13px);padding:4px 2px}
+#solar svg{grid-row:1/3;width:clamp(20px,7cqi,34px);fill:none;stroke:#ffa500;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#solar>div:first-child svg{stroke:#ffbd00}
+#solar>div:nth-child(2) svg{stroke:#ff7627}
+#solar>div b{font-size:clamp(11px,3.4cqi,16px);margin-top:1px;white-space:nowrap}
+@container(max-width:290px){#solar>div{grid-template-columns:1fr;text-align:center}#solar svg{justify-self:center;grid-row:auto}#pollutants span:before{margin-right:3px}}
+.hour-heading h3:before{content:"◷"}
 .grid .provenance{grid-template-columns:1fr auto;gap:4px;align-items:center}
 .grid .provenance button{grid-column:2;grid-row:1/3;font-size:13px;padding:8px}
 .provenance button:before{content:"↻"}
@@ -703,10 +730,8 @@ body[data-page=workspace] .grid .detail:has(#city:empty){min-height:760px;justif
 body[data-page=workspace] .grid .detail:has(#city:empty)>*{visibility:hidden}
 body[data-page=workspace] .grid #hours:has(button)+#heatTrend:empty{min-height:151px}
 body[data-page=workspace] .detail:has(#mainValue.skeleton) .condition{min-height:146px}
-body[data-page=workspace] .detail .air-quality:has(#aqi.skeleton){min-height:185px}
 body[data-page=workspace] .grid:has(#mainValue.skeleton) .times,
 body[data-page=workspace] .grid:has(#city:empty) .times{min-height:400px}
 @media(max-width:560px){
  body[data-page=workspace] .detail:has(#mainValue.skeleton) .condition{min-height:120px}
- body[data-page=workspace] .detail .air-quality:has(#aqi.skeleton){min-height:256px}
 }
