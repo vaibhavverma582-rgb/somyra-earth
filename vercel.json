@@ -5,6 +5,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/observations/location/:lat(-?\\d{1,2}\\.\\d{3})/:lon(-?\\d{1,3}\\.\\d{3})",
+      "destination": "https://photon.komoot.io/reverse?lat=:lat&lon=:lon&radius=0.5&limit=1&lang=en"
+    },
+    {
       "source": "/observations/fires",
       "destination": "https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_24h.csv"
     },
