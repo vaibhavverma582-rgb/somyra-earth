@@ -7,3 +7,8 @@ serve_atlas.py
 build_snapshot.py
 build_standalone.py
 *.md
+.env
+.env.*
+.git/
+*.log
+node_modules/
