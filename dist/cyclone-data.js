@@ -176,9 +176,18 @@ const CycloneData = (() => {
     // The episode file includes dated fixes and official cone polygons. Do not
     // gate those on the slower geometry service or supplementary intensity table.
     const report=read(endpoint('cyclone-report/'+key),false).catch(()=>null);
-    const meta=await read(endpoint('cyclone-metadata/'+storm.event+'/geojson_'+storm.event+'_'+storm.episode+'.geojson')).catch(()=>null);
-    let track;
-    try{track=episodeData(storm,null,meta,null);}catch{/* Fall back to matching geometry below. */}
+    const path=endpoint('cyclone-metadata/'+storm.event+'/geojson_'+storm.event+'_'+storm.episode+'.geojson');
+    async function episode(url){
+      const meta=await read(url);
+      const track=episodeData(storm,null,meta,null);
+      return {meta,track};
+    }
+    let result;
+    try{result=await episode(path);}catch{
+      const query=new URLSearchParams({event:storm.event,episode:storm.episode});
+      result=await episode(relay?path:'/api/episode?'+query).catch(()=>null);
+    }
+    let {meta,track}=result || {};
     if(track){
       onTrack?.(track);
       const [html,fix]=await Promise.all([report,pressureFix(storm,track).catch(()=>null).then(fix=>{
@@ -190,6 +199,7 @@ const CycloneData = (() => {
     }
     const geometry=await read(storm.geometry);
     track=episodeData(storm,geometry,meta,await report);
+    track.partial=true;
     return withPressure(track,await pressureFix(storm,track).catch(()=>null));
   }
   function episodeData(storm,geometry,meta,report){
@@ -199,7 +209,14 @@ const CycloneData = (() => {
     }
     const m=meta?.metadata;
     if(String(m?.eventid)!==storm.event || String(m?.episodeid)!==storm.episode || !Number.isFinite(Date.parse(m.todate+' GMT'))){
-      if(data)return data;
+      if(data){
+        const table=report && episodeRows(report,storm,data.analysis);
+        for(const fix of data.points){
+          const row=table?.points.find(r=>r.t===fix.t && sameCentre(fix,r));
+          if(row)Object.assign(fix,{windKmh:row.windKmh,classification:row.classification,agency:table.agency || 'GDACS'});
+        }
+        return data;
+      }
       throw Error('No verified episode');
     }
     data ||= {points:[],lines:[],cones:[]};
@@ -235,7 +252,10 @@ const CycloneData = (() => {
     data.agency=official?.agency && official.agency!=='GDACS'?official.agency:m.source;
     const current=data.points.find(p=>p.t===analysis && valid(center) &&
       Math.abs(wrapped(p.pt[0]-center[0]))<.005 && Math.abs(p.pt[1]-center[1])<.005);
-    if(current && m.current_stormstatus)current.gdacsStatus=m.current_stormstatus;
+    if(current && m.current_stormstatus){
+      current.gdacsStatus=m.current_stormstatus;
+      current.classification ||= m.current_stormstatus;
+    }
     if(current && !current.windKmh && positive(m.current_windspeed)){
       current.windKmh=positive(m.current_windspeed);
       current.classification ||= m.current_stormstatus;

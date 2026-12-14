@@ -76,7 +76,7 @@
     const value=kmh || Number(p?.wind);
     const limits=kmh?[119,154,178,209,252]:[64,83,96,113,137];
     const band=Number.isFinite(value)?limits.filter(min=>value>=min).length:0;
-    if(!band)return {label:p?.classification};
+    if(!band)return {label:p?.classification || p?.gdacsStatus};
     const source=p.gdacsWindKmh?'GDACS':p.period || 'Reported wind';
     return {label:'Category '+band,comparison:source+' · '+Number(value.toFixed(1))+(kmh?' km/h':' kt')+' · Saffir–Simpson wind range only'};
   }
@@ -610,7 +610,7 @@
       if(previousId!==chosen?.id)setImageryPosition?.(chosen && !isSurface(chosen)?chosen.point:null);
       if(!chosen){q('name').textContent=emptyLabel();return;}
       const s=chosen;savedSelection[category()]=s.id;
-      if(s.cached)q('state').textContent='Last checked';
+      if(s.cached)q('state').textContent=pending.has(s.source)?'Refreshing':'Cached';
       if(!same && ready && D.valid(s.point))map.jumpTo({center:s.point,zoom:4,bearing:0,pitch:0});
       q('name').textContent=displayName(s);
       q('meta').textContent=s.type;
@@ -623,7 +623,9 @@
         s.data=await D.load(s);
       }catch{
         if(version!==selection)return;
-        s.data={points:D.valid(s.point)?[{pt:s.point,t:NaN,forecast:false}]:[],lines:[],cones:[],partial:true};
+        const nhc=s.source==='NOAA NHC';
+        s.data={points:D.valid(s.point)?[{pt:s.point,t:nhc?s.issued:NaN,forecast:false,
+          ...(nhc?{wind:s.wind,pressure:s.pressure,classification:s.type,movement:s.movement}:{})}]:[],lines:[],cones:[],partial:true};
       }
       if(version!==selection)return;
       // A detailed track can reveal an earlier expiry than the feed listing.
@@ -651,6 +653,7 @@
     const feeds=[['GDACS',D.gdacs],['IMD / RSMC New Delhi',D.imd],['NOAA NHC',D.nhc],['NOAA WPC',D.surface],...Object.entries({'southern-ocean':'MetService NZ','south-africa':'SAWS','south-pacific':'Fiji Met','north-atlantic':'UK Met Office','west-pacific':'JMA','australia-ne':'BoM NE','australia-se':'BoM SE'}).map(([slug,name])=>[name,()=>D.marine(slug,name)])];
     let failed=[];
     function updateCounts(){
+      if(chosen?.cached)q('state').textContent=pending.has(chosen.source)?'Refreshing':'Cached';
       const tracked=systems.filter(s=>!isSurface(s)).length;
       const count=tracked+' active cyclone '+(tracked===1?'advisory':'advisories');
       const storms=!tracked && checkingStorms()?'Checking cyclone advisories':
@@ -678,7 +681,8 @@
       checkExpiry();
       if(chosen && drawn)observationRows(ordered[selectedIndex]);
       if(Date.now()-lastSurfacePoll>=900000)refresh();
-      else if(Date.now()-lastAdvisoryPoll>=(failed.includes('GDACS')?60000:300000))refresh(true);
+      else if(Date.now()-lastAdvisoryPoll>=(failed.includes('GDACS') ||
+        sources.get('GDACS')?.records.some(s=>s.current && (s.cached || s.unverified || s.data?.partial))?60000:300000))refresh(true);
     }
     let clock=setInterval(tick,30000);
     function syncClock(){
@@ -705,7 +709,7 @@
     }
     // Reuse only verified, dated episodes during a reload in the same tab.
     // Recheck membership as soon as RSS arrives and expire at the refresh interval.
-    const cacheKey='somyra:gdacs:episodes:1';
+    const cacheKey='somyra:gdacs:episodes:2';
     function restoreTracks(){
       try{
         const records=JSON.parse(sessionStorage.getItem(cacheKey) || '[]')
@@ -717,7 +721,7 @@
     }
     function saveTracks(records){
       try{
-        sessionStorage.setItem(cacheKey,JSON.stringify(records.filter(s=>s.current && s.data && !s.unverified && eligible(s))));
+        sessionStorage.setItem(cacheKey,JSON.stringify(records.filter(s=>s.current && s.data && !s.data.partial && !s.unverified && eligible(s))));
       }catch{/* Storage quota or private browsing. */}
     }
     let publishFrame=0;
@@ -736,6 +740,10 @@
             const old=interim.find(x=>x.id===s.id && x.episode===s.episode);
             const accept=data=>{
               if(!data || s.data===data)return;
+              if(data.partial && old?.data && !old.data.partial && Date.now()-old.checkedAt<900000){
+                s.cached=true;s.checkedAt=old.checkedAt;s.data=old.data;
+                return;
+              }
               s.data=data;
               s.checkedAt=Date.now();
               batch.records=batch.records.filter(x=>x.id!==s.id).concat(s);
@@ -745,7 +753,9 @@
             try{accept(await D.load(s,accept));}
             catch{
               s.unverified=true;
-              if(old?.data){s.cached=true;s.data={...old.data,partial:true};s.checkedAt=old.checkedAt || previous.time;}
+              if(old?.data && Date.now()-old.checkedAt<900000){
+                s.cached=true;s.data=old.data;s.checkedAt=old.checkedAt;
+              }
             }
           }));
           saveTracks(records);
