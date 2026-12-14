@@ -554,6 +554,7 @@ body[data-page=workspace] #date{position:static;margin:0;white-space:nowrap;font
 #geoInfo{font-size:14px;white-space:pre-wrap;margin-top:9px;color:var(--ink)}
 #geoInfo:before{content:"⌖";color:#0099ef;font-size:20px;margin-right:6px}
 body[data-page=workspace] .condition-row{margin:0 -22px 10px;padding:19px 34px 11px 22px;flex-wrap:nowrap;background:radial-gradient(ellipse at 50% 40%,#28b2ff29,transparent 65%),linear-gradient(0deg,#8bd8ff12,transparent)}
+html[data-theme=dark] body[data-page=workspace] .condition-row{background:none}
 body[data-page=workspace] .condition{text-align:center;min-width:120px}
 body[data-page=workspace] #mainValue{font-size:clamp(82px,8.8vw,132px);line-height:1}
 body[data-page=workspace] #mainUnit{font-size:clamp(30px,2.3vw,36px);font-weight:650}
