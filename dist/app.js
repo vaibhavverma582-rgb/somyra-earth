@@ -55,7 +55,16 @@ function changeDay(day){
   time=day===istNow().slice(0,10)?istNow():day+"T12:00";render();
 }
 let lookupController=null;
-let locationStarted=false,manualLocation=false;
+let locationStarted=false,manualLocation=false,devicePoint=null,deviceLabel="";
+const localLabelKey="somyra.deviceLabel";
+function savedDeviceLabel(point){
+  try{
+    const saved=JSON.parse(localStorage.getItem(localLabelKey));
+    if(!saved||typeof saved.name!=="string")return "";
+    const distance=Math.hypot(point.lat-saved.lat,(point.lon-saved.lon)*Math.cos(point.lat*Math.PI/180))*111320;
+    return distance<=200?saved.name:"";
+  }catch{return "";}
+}
 function detectLocation(){
   if(locationStarted||manualLocation||!navigator.geolocation)return;
   locationStarted=true;
@@ -71,17 +80,23 @@ function detectLocation(){
   },()=>{}, {maximumAge:0,timeout:20000,enableHighAccuracy:true});
 }
 function showLocation(){
-  const short=city.shortName||city.name.split(/ · |,\s+/)[0].trim()||city.name;
+  const custom=city===devicePoint?deviceLabel:"";
+  const short=custom||city.shortName||city.name.split(/ · |,\s+/)[0].trim()||city.name;
   el("selectedCity").textContent=short;
   el("city").textContent=short;
-  el("selectedLocation").title=el("city").title=city.label||city.name;
+  el("city").title=custom||city.label||city.name;
+  el("selectedLocation").title=city===devicePoint?"Edit current location name":el("city").title;
 }
 function selectPlace(p,remember=true){
-  if(remember)manualLocation=true;
+  if(remember){manualLocation=true;devicePoint=null;}
   clearTimeout(searchTimer);searchController?.abort();
   lookupController?.abort();
   city=cities.find(c=>c.id===p.id||(!p.id.startsWith("pin-")&&Math.abs(c.lat-p.lat)<.001&&Math.abs(c.lon-p.lon)<.001))||p;
   if(!cities.includes(city))cities.push(city);
+  if(!remember){
+    devicePoint=city;
+    deviceLabel=savedDeviceLabel(city);
+  }
   if(remember){recent=[city,...recent.filter(c=>c.id!==city.id)].slice(0,6);save("recent",recent);}
   ++searchSeq;el("placeResults").replaceChildren();el("placeName").value="";el("placeStatus").textContent="";
   refresh();
@@ -145,7 +160,13 @@ async function resolveArea(point,controller,device){
     const place=["city","town","village","hamlet","locality","neighbourhood","suburb","quarter"].includes(props.osm_value)?props.name:null;
     const locality=[props.city,props.town,props.village,place].find(englishPlaceText);
     const area=[props.neighbourhood,props.suburb,props.locality,place].find(englishPlaceText);
-    const parts=[area,props.district,locality,props.county&&!locality?props.county:null,props.state,props.country];
+    // A nearby building or residential development does not establish GPS containment.
+    const sector=[props.neighbourhood,props.suburb,props.locality,props.district,place]
+      .find(value=>/^sector[\s-]+\d+[a-z]?$/i.test(value?.trim()));
+    const deviceCity=[props.city,props.town,props.village,
+      ["city","town","village"].includes(props.osm_value)?place:null].find(englishPlaceText);
+    const parts=device?[sector,deviceCity,props.state,props.country]:
+      [area,props.district,locality,props.county&&!locality?props.county:null,props.state,props.country];
     const detail=parts.slice(0,-1).filter(englishPlaceText);
     if(!detail.length)return;
     const region=indiaRegionAt(point.lat,point.lon);
@@ -153,8 +174,7 @@ async function resolveArea(point,controller,device){
     const country=region?"India":englishPlaceText(props.country)?props.country:worldVectors.geometries.find(shape=>d3.geoContains(shape,[point.lon,point.lat]))?.name;
     const name=[...new Set([...detail,country].filter(Boolean))].join(", ");
     if(!name)return;
-    const sector=/^sector\b/i.test(props.district)?props.district:null;
-    const shortName=device?(area||sector||locality):(locality||detail[0]);
+    const shortName=device?(sector||deviceCity):(locality||detail[0]);
     if(!shortName)return;
     point.name=name;point.label=name;point.shortName=shortName;point.resolvedName=true;
     for(const [key,items] of [["recent",recent],["pins",pins]]){
@@ -450,7 +470,18 @@ function renderTimeline(dates,r){
   if(!times.length)strip.textContent=r.pending?.has("hourly")?"Loading hourly forecast…":"Hourly forecast unavailable.";
 }
 el("day").onchange=e=>changeDay(e.target.value);
-el("selectedLocation").onclick=()=>selectPlace(city);
+el("selectedLocation").onclick=()=>{
+  if(city!==devicePoint)return selectPlace(city);
+  const value=window.prompt("Save a name and approximate position in this browser for use within 200 m. Leave blank to restore automatic naming.",deviceLabel);
+  if(value===null)return;
+  const name=value.trim();
+  deviceLabel=name;
+  try{
+    if(name)localStorage.setItem(localLabelKey,JSON.stringify({name,lat:+city.lat.toFixed(3),lon:+city.lon.toFixed(3)}));
+    else localStorage.removeItem(localLabelKey);
+  }catch{el("placeStatus").textContent="Location name changed for this visit only.";}
+  showLocation();
+};
 el("retry").onclick=()=>refresh(true);
 el("coverage").onclick=()=>updateMap(true);
 document.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>{
