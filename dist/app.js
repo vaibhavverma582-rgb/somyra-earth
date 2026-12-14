@@ -135,13 +135,10 @@ async function resolveArea(point,controller,device){
   try{
     const params=new URLSearchParams({lat:device?point.lat.toFixed(3):point.lat,lon:device?point.lon.toFixed(3):point.lon,radius:device?0.5:2,limit:1,lang:"en"});
     const options={signal:controller.signal,cache:"no-store"};
-    let response;
-    try{
-      response=await fetch("https://photon.komoot.io/reverse?"+params,options);
-    }catch(error){
-      if(!device||controller.signal.aborted||location.protocol!=="https:")throw error;
-      response=await fetch("/observations/location/"+params.get("lat")+"/"+params.get("lon"),options);
-    }
+    const url=device&&location.protocol==="https:"
+      ? "/observations/location/"+params.get("lat")+"/"+params.get("lon")
+      : "https://photon.komoot.io/reverse?"+params;
+    const response=await fetch(url,options);
     if(!response.ok)return;
     const props=(await response.json()).features?.[0]?.properties;
     if(!props||controller.signal.aborted||city!==point)return;
