@@ -191,7 +191,7 @@ function createAtlasView({ns,x,y,ocean,layers,series,sample,value},...args){
     });
     control("locate").onclick=()=>{
       if(!navigator.geolocation){control("placeStatus").textContent="Geolocation unavailable.";return;}
-      navigator.geolocation.getCurrentPosition(p=>selectPoint(p.coords.latitude,p.coords.longitude),()=>{control("placeStatus").textContent="Location unavailable. Search for a place or select it on the map.";},{timeout:10000});
+      navigator.geolocation.getCurrentPosition(p=>selectPoint(p.coords.latitude,p.coords.longitude,true),()=>{control("placeStatus").textContent="Location unavailable. Search for a place or select it on the map.";},{maximumAge:0,timeout:20000,enableHighAccuracy:true});
     };
     const midnight=()=>new Date(Date.now()+19800000).toISOString().slice(0,10)+"T00:00";
     const hourStamp=hour=>new Date(Date.parse(midnight()+"Z")+hour*3600000).toISOString().slice(0,16);

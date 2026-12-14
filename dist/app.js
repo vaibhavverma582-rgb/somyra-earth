@@ -66,9 +66,9 @@ function detectLocation(){
       await Promise.all([loadPart("search"),loadPart("geo")]);
     }catch{return;}
     if(!manualLocation&&!el("placeName").value){
-      coordinates(coords.latitude,coords.longitude,false);
+      coordinates(coords.latitude,coords.longitude,true);
     }
-  },()=>{}, {maximumAge:300000,timeout:10000,enableHighAccuracy:false});
+  },()=>{}, {maximumAge:0,timeout:20000,enableHighAccuracy:true});
 }
 function showLocation(){
   const short=city.shortName||city.name.split(/ · |,\s+/)[0].trim()||city.name;
@@ -115,30 +115,33 @@ for(const [key,items] of [["pins",pins],["recent",recent]]){
   save(key,items);
 }
  }
-function coordinates(lat,lon,remember=true){
+function coordinates(lat,lon,device=false){
   if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){el("placeStatus").textContent="Enter latitude between −90 and 90 and longitude between −180 and 180.";return;}
   lat=Number(lat.toFixed(4));lon=Number(lon.toFixed(4));
   const id="pin-"+lat+","+lon;
-  const {name,sea}=offlineLocation(lat,lon);
+  const {name:nearby,sea}=offlineLocation(lat,lon);
+  const name=device?"Current location":nearby;
   const existing=cities.find(c=>c.id===id);
   if(existing&&!existing.resolvedName)Object.assign(existing,{name,label:name});
-  selectPlace({id,name,lat,lon},remember);
+  selectPlace({id,name,lat,lon},!device);
   const point=city;
-  if(point.resolvedName||sea&&AtlasMap.ocean(lat,lon))return;
+  if(!device&&(point.resolvedName||sea&&AtlasMap.ocean(lat,lon)))return;
   const controller=new AbortController();
   lookupController=controller;
-  resolveArea(point,controller);
+  resolveArea(point,controller,device);
 }
-async function resolveArea(point,controller){
+async function resolveArea(point,controller,device){
   const timeout=setTimeout(()=>controller.abort(),8000);
   try{
-    const params=new URLSearchParams({lat:point.lat,lon:point.lon,radius:2,limit:1,lang:"en"});
+    const params=new URLSearchParams({lat:device?point.lat.toFixed(3):point.lat,lon:device?point.lon.toFixed(3):point.lon,radius:device?0.5:2,limit:1,lang:"en"});
     const response=await fetch("https://photon.komoot.io/reverse?"+params,{signal:controller.signal});
     if(!response.ok)return;
     const props=(await response.json()).features?.[0]?.properties;
     if(!props||controller.signal.aborted||city!==point)return;
-    const locality=props.city||(["city","town","village","hamlet","locality"].includes(props.osm_value)?props.name:null);
-    const parts=[props.district,locality,props.county&&!locality?props.county:null,props.state,props.country];
+    const place=["city","town","village","hamlet","locality","neighbourhood","suburb","quarter"].includes(props.osm_value)?props.name:null;
+    const locality=[props.city,props.town,props.village,place].find(englishPlaceText);
+    const area=[props.neighbourhood,props.suburb,props.locality,place].find(englishPlaceText);
+    const parts=[area,props.district,locality,props.county&&!locality?props.county:null,props.state,props.country];
     const detail=parts.slice(0,-1).filter(englishPlaceText);
     if(!detail.length)return;
     const region=indiaRegionAt(point.lat,point.lon);
@@ -146,7 +149,9 @@ async function resolveArea(point,controller){
     const country=region?"India":englishPlaceText(props.country)?props.country:worldVectors.geometries.find(shape=>d3.geoContains(shape,[point.lon,point.lat]))?.name;
     const name=[...new Set([...detail,country].filter(Boolean))].join(", ");
     if(!name)return;
-    const shortName=englishPlaceText(locality)?locality:detail[0];
+    const sector=/^sector\b/i.test(props.district)?props.district:null;
+    const shortName=device?(area||sector||locality):(locality||detail[0]);
+    if(!shortName)return;
     point.name=name;point.label=name;point.shortName=shortName;point.resolvedName=true;
     for(const [key,items] of [["recent",recent],["pins",pins]]){
       const match=items.find(p=>p.id===point.id);
@@ -154,7 +159,7 @@ async function resolveArea(point,controller){
     }
     render();
   }catch{/* The local name or exact coordinates remain available offline. */}
-  finally{clearTimeout(timeout);}
+  finally{clearTimeout(timeout);if(lookupController===controller)lookupController=null;}
 }
 let deferredForecast=false;
 let paintMap,scienceLab;
