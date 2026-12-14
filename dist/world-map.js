@@ -560,6 +560,19 @@ const WorldAtlas=(()=>{
     function reset(){fine=null;zoom=1;lat=mode==="flat"?0:20;lon=mode==="flat"?0:78;draw();}
     function magnify(f){zoom=Math.max(1,Math.min(12,zoom*f));if(zoom<3)fine=null;moveCamera();}
     function position(e){const r=surface.getBoundingClientRect();return [(e.clientX-r.left)*surface.width/r.width,(e.clientY-r.top)*surface.height/r.height];}
+    bindMapPinch(surface,()=>{drag=null;},(factor,from,to)=>{
+      const anchor=inverse(...position(from));
+      magnify(factor);
+      if(!anchor)return;
+      // Reproject after zoom so the geographical point follows the midpoint.
+      const xy=position(to);
+      for(let i=0;i<(mode==="flat"?1:2);i++){
+        const current=inverse(...xy);
+        if(!current)break;
+        lon=wrap(lon+wrap(anchor[1]-current[1]));
+        lat=Math.max(-89,Math.min(89,lat+anchor[0]-current[0]));
+      }
+    });
     surface.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,lon,lat};surface.setPointerCapture(e.pointerId);};
     surface.onpointermove=e=>{if(!drag)return;const rate=1/(rad*scale())*surface.width/surface.clientWidth;
       lon=wrap(drag.lon-(e.clientX-drag.x)*rate);lat=Math.max(-89,Math.min(89,drag.lat+(e.clientY-drag.y)*rate));moveCamera();};

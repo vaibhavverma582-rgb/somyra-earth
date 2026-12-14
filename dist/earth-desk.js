@@ -171,6 +171,14 @@ const EarthDesk=(()=>{
     tip.style.left=Math.max(4,Math.min(map.clientWidth-tip.offsetWidth-4,p.px+12))+"px";
     tip.style.top=Math.max(4,Math.min(map.clientHeight-tip.offsetHeight-4,p.py-tip.offsetHeight-10))+"px";
   }
+  bindMapPinch(map,()=>{drag=null;tip.hidden=true;},(factor,from,to)=>{
+    const r=map.getBoundingClientRect(),w=r.width,h=r.height;
+    const x=r.left+w/2,y=r.top+h/2,next=Math.min(12,Math.max(1,zoom*factor));
+    cx+=((from.clientX-x)/zoom-(to.clientX-x)/next)/worldWidth(w,h);
+    cy+=((from.clientY-y)/zoom-(to.clientY-y)/next)/h;
+    zoom=next;
+    redraw();
+  });
   map.onpointerdown=e=>{map.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,cx,cy};};
   map.onpointermove=e=>{
     if(!drag)return inspect(e);

@@ -285,7 +285,7 @@ function createAtlasView({ns,x,y,ocean,layers,series,sample,value},...args){
       if(state?.k==="fire")svg.style.setProperty("--fire-zoom",zoom);
       if(state?.k==="snow"&&frameData)drawIndiaSnow();
       refreshWindView?.();
-      svg.style.touchAction=zoom>1||cropY>1?"none":"pan-y";
+      svg.style.touchAction="none";
       document.querySelector("#zoomOut").disabled=zoom===1;
       document.querySelector("#zoomIn").disabled=zoom===8;
       paint();
@@ -295,6 +295,15 @@ function createAtlasView({ns,x,y,ocean,layers,series,sample,value},...args){
       const cx=zoom===1?x(state.city.lon):left+380/zoom,cy=zoom===1?y(state.city.lat):top+237.5/zoom;
       zoom=Math.max(1,Math.min(8,zoom*f));left=cx-380/zoom;top=cy-237.5/zoom;view();
     };
+    bindMapPinch(svg,()=>{drag=null;},(factor,from,to)=>{
+      if(projection!=="india"||!state)return;
+      const anchor=point(from),target=point(to);
+      const next=Math.max(1,Math.min(8,zoom*factor));
+      left=anchor.x-(target.x-left)*zoom/next;
+      top=anchor.y-(target.y-top)*zoom/next;
+      zoom=next;
+      view();
+    });
     svg.addEventListener("wheel",e=>{
       if(projection!=="india"||!state||e.ctrlKey||!e.deltaY)return;
       const anchor=point(e);

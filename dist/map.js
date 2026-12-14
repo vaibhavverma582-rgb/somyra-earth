@@ -1,3 +1,50 @@
+// Capture a two-finger gesture before the existing one-pointer drag/tap handlers.
+// Keep both releases out of hit testing, even if one finger leaves much earlier.
+function bindMapPinch(element,cancelDrag,change){
+  const touches=new Map();
+  let pinching=false,previous,frame=0;
+  function measure(){
+    const [a,b]=touches.values();
+    return {clientX:(a.clientX+b.clientX)/2,clientY:(a.clientY+b.clientY)/2,
+      distance:Math.max(2,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
+  }
+  function flush(){
+    frame=0;
+    if(touches.size!==2 || !element.getClientRects().length)return;
+    const next=measure();
+    change(next.distance/previous.distance,previous,next);
+    previous=next;
+  }
+  function handle(e){
+    if(e.pointerType!=="touch")return;
+    const down=e.type==="pointerdown",move=e.type==="pointermove";
+    if(!down&&!touches.has(e.pointerId))return;
+    if(down||move)touches.set(e.pointerId,e);
+    if(down&&touches.size===2){
+      pinching=true;
+      cancelDrag();
+      for(const id of touches.keys())element.setPointerCapture(id);
+      previous=measure();
+    }
+    if(pinching){
+      e.stopImmediatePropagation();
+      if(e.cancelable)e.preventDefault();
+      if(move&&touches.size===2&&!frame)frame=requestAnimationFrame(flush);
+    }
+    if(!down&&!move){
+      if(frame){
+        cancelAnimationFrame(frame);frame=0;
+        if(e.type==="pointerup")flush();
+      }
+      touches.delete(e.pointerId);
+      if(touches.size===2)previous=measure();
+      if(!touches.size)pinching=false;
+    }
+  }
+  for(const type of ["pointerdown","pointermove","pointerup","pointercancel","lostpointercapture"])
+    element.addEventListener(type,handle,{capture:true,passive:false});
+}
+
 /* Map coordinates use the projection of the bundled Natural Earth terrain. */
 const AtlasMap = (() => {
   const ns = "http://www.w3.org/2000/svg";
