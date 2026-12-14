@@ -35,6 +35,14 @@ function atlasInstantStamp(date) {
 
   function cityFor(input) {
     const id = typeof input === "string" ? input : input?.id;
+    // Live GPS fixes are transient and are never added to the saved city list.
+    if (input && typeof input === "object") {
+      const {lat, lon} = input;
+      if (Number.isFinite(lat) && Math.abs(lat) <= 90 &&
+          Number.isFinite(lon) && Math.abs(lon) <= 180 && id === "pin-" + lat + "," + lon) {
+        return {id, lat, lon};
+      }
+    }
     const city = cities.find(item => item.id === id);
     if (!city) throw new Error("Unknown forecast location");
     return city;
@@ -67,6 +75,7 @@ function atlasInstantStamp(date) {
 
   async function snapshot(input) {
     const city = cityFor(input);
+    if (city.id.startsWith("pin-")) return;
     saved ??= request("snapshot.json").catch(error => {
       saved = null;
       throw error;
