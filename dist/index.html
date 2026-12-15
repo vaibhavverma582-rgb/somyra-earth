@@ -54,7 +54,7 @@ try {
 <section id="research" hidden class="lower">
 <div class="card lab-intro">
 <div><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 16v-5m5 5V5m5 11V9"/></svg>Weather, Climate &amp; Seismic Analysis</h2>
-<p id="labLocation"></p><p style="margin:4px 0 0;color:var(--secondary);font-size:15px">Global earthquake data &middot; USGS</p></div>
+<p id="labLocation"></p><p style="margin:4px 0 0;color:var(--secondary);font-size:15px">Seismic catalogues · EMSC, Raspberry Shake &amp; OVPF-IPGP</p></div>
 <button id="seismicJump">Seismic charts ↓</button><button id="labCsv" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></svg>Export CSV</button>
 </div>
 <div class="lab-pair">
@@ -81,7 +81,11 @@ try {
 <div class="quake-tools">
 <div role="group" aria-label="Time range" id="quakeRange"><button data-period="day" aria-pressed="true">24h</button><button data-period="week" aria-pressed="false">7 Days</button><button data-period="month" aria-pressed="false">30 Days</button></div>
 <select id="quakeMin" aria-label="Minimum magnitude"><option value="2.5">M 2.5+</option><option selected value="4.5">M 4.5+</option><option value="5">M 5.0+</option><option value="6">M 6.0+</option><option value="7">M 7.0+</option></select>
+<select id="quakeSource" aria-label="Event catalogue"><option value="">All catalogues</option><option value="emsc">EMSC</option><option value="shake">Raspberry Shake</option><option value="ovpf">OVPF-IPGP · Réunion</option></select>
 <button id="quakeReload">Refresh feeds</button></div>
+<div class="quake-tools"><label><input type="checkbox" id="gsnStations"> ▲ GSN · EarthScope (IRIS)</label>
+<label><input type="checkbox" id="amStations"> ◆ Raspberry Shake stations</label><small id="stationStatus" role="status"></small></div>
+<p>Station locations are separate from epicentres. <a href="https://www.seismicportal.eu/fdsn-wsevent.html">EMSC (CC BY 4.0)</a> · <a href="https://quakelink.raspberryshake.org/fdsnws/event/1/">Raspberry Shake</a> · <a href="https://doi.org/10.18715/reunion.ovpf">OVPF-IPGP</a> · <a href="https://ngf.earthscope.org/instrumentation/gsn">GSN</a></p>
 <div id="quakeViewer">
 <div class="quake-map"><canvas id="quakeMap" aria-label="Global earthquake epicentres. Drag to pan or use the zoom controls."></canvas>
 <div class="quake-zoom"><button aria-label="Zoom in">+</button><button aria-label="Zoom out">−</button><button aria-label="Reset world view">⌂</button>

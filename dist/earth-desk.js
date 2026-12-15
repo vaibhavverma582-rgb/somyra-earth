@@ -22,13 +22,13 @@ const EarthDesk=(()=>{
     const max=(list,k)=>list.reduce((a,b)=>Number.isFinite(b[k])&&(!a||a[k]<b[k])?b:a,null);
     const high=max(filtered,"mag"),last=filtered[0],deep=max(filtered,"depth");
     const items=[
-      [(generated||filtered.length)?String(filtered.length).padStart(2,"0"):"—","Past "+ranges[period]+" · USGS M "+minimum().toFixed(1)+"+ · India all magnitudes"],
+      [(generated||filtered.length)?String(filtered.length).padStart(2,"0"):"—","Past "+ranges[period]+" · M "+minimum().toFixed(1)+"+"],
       [high?.mag.toFixed(1),high?.place],[last?"M "+last.mag.toFixed(1):null,last?.place],
       [deep?depth(deep):null,deep?.place]
     ];
     hazards.querySelectorAll(".quake-summary article").forEach((card,i)=>{
       card.querySelector("b").textContent=items[i][0]??"—";
-      card.querySelector("small").textContent=items[i][1]||(generated?"No matching data":"Awaiting USGS data");
+      card.querySelector("small").textContent=items[i][1]||(generated?"No matching data":"Awaiting catalogues");
     });
   }
   let selected=null;
@@ -45,7 +45,7 @@ const EarthDesk=(()=>{
     if(!p)return;
     const {e,px,py}=p;
     pin.style.left=px+"px";pin.style.top=py+"px";
-    const name=(e.ncs?"NCS | ":"")+"M "+e.mag.toFixed(1)+" · "+e.place;
+    const name=sources(e)+" · M "+e.mag.toFixed(1)+" · "+e.place;
     if(caption.textContent!==name)caption.textContent=name;
     const left=Math.max(5,Math.min(w-caption.offsetWidth-5,px-caption.offsetWidth/2));
     const top=py+17+caption.offsetHeight<h?py+13:py-47-caption.offsetHeight;
@@ -63,6 +63,7 @@ const EarthDesk=(()=>{
       tr.dataset.event=e.id;
       const times=[ist(e.time),stamp(e.time)];
       for(const text of [e.place,depth(e),...times])tr.insertCell().textContent=text;
+      tr.cells[1].append(document.createElement("br"),cell("small",sources(e)));
       tr.toggleAttribute("data-selected",e===selected);
       const show=cell("button","View on map");show.onclick=()=>view(e);
       tr.insertCell().append(show);rows.append(tr);
@@ -132,6 +133,7 @@ const EarthDesk=(()=>{
     for(const [name,lon,lat] of [["CANADA",-106,60],["USA",-104,39],["BRAZIL",-51,-10],["RUSSIA",92,61],["CHINA",103,36],["AUSTRALIA",134,-25],["INDIA",79,22],["AFRICA",19,9],["PACIFIC",-143,-12],["ATLANTIC",-29,19],["INDIAN OCEAN",75,-21]]){
       if(w*zoom>650||name.length<7)ctx.fillText(name,x((lon+180)/360),y((90-lat)/180));
     }
+    drawStations(x,y,w,h);
     points=[];hitCells=null;
     for(const e of sortedEvents){
       const px=x((e.lon+180)/360),py=y((90-e.lat)/180);
@@ -164,10 +166,11 @@ const EarthDesk=(()=>{
       }
       candidates=hitCells.get(Math.floor(e.offsetX/64)+","+Math.floor(e.offsetY/64))||[];
     }
-    const p=candidates.findLast(o=>Math.hypot(o.px-e.offsetX,o.py-e.offsetY)<o.r+5);
+    const hit=o=>Math.hypot(o.px-e.offsetX,o.py-e.offsetY)<o.r+3;
+    const p=candidates.findLast(hit)||stationPoints.findLast(hit);
     tip.hidden=!p||p.e===selected;if(tip.hidden)return;
     const q=p.e;
-    tip.textContent=(q.ncs?"NCS | ":"USGS | ")+"M "+q.mag.toFixed(1)+" · "+q.place+"\n"+(q.ncs?ist(q.time)+" IST":stamp(q.time)+" UTC")+" · "+depth(q)+"\n"+q.lat.toFixed(3)+"°, "+q.lon.toFixed(3)+"°";
+    tip.textContent=p.station?p.station.name+" · Station":q.reports.map(r=>catalogues[r.source]+" · "+(r.scale||"M")+" "+Number(r.mag.toFixed(2))+(r.author?" ("+r.author+")":"")).join("\n")+"\n"+q.place+" · "+stamp(q.time)+" UTC · "+depth(q)+"\n"+q.lat.toFixed(3)+"°, "+q.lon.toFixed(3)+"°";
     tip.style.left=Math.max(4,Math.min(map.clientWidth-tip.offsetWidth-4,p.px+12))+"px";
     tip.style.top=Math.max(4,Math.min(map.clientHeight-tip.offsetHeight-4,p.py-tip.offsetHeight-10))+"px";
   }
@@ -204,113 +207,147 @@ const EarthDesk=(()=>{
   map.onpointerleave=e=>{if(e.pointerType==="mouse")tip.hidden=true;};
   const buttons=hazards.querySelectorAll(".quake-zoom button:not(#quakeFull)");
   buttons.forEach((b,i)=>b.onclick=()=>{if(i===2){selected=null;cx=cy=.5;hazards.querySelector("tr[data-selected]")?.removeAttribute("data-selected");}zoom=i===2?1:Math.min(12,Math.max(1,zoom*(i===0?1.6:1/1.6)));redraw();});
-  let worldwide=[],globalNote="",indiaNote="Checking India reports...";
-  // Match close reports across catalogues once, retaining the local origin and magnitude.
-  function sameOrigin(a,b){
-    if(Math.abs(a.time-b.time)>30000)return false;
-    const dx=(a.lon-b.lon)*Math.cos(a.lat*Math.PI/180);
-    return Math.hypot(a.lat-b.lat,dx)*111.2<40;
+  const ist=t=>new Date(t+19800000).toISOString().slice(0,19).replace("T"," ");
+  const catalogues={emsc:"EMSC",shake:"Raspberry Shake",ovpf:"OVPF-IPGP"};
+  const span=()=>({day:1,week:7,month:30}[period]);
+  const utc=s=>Date.parse(/Z$/.test(s)?s:s+"Z");
+  const number=s=>s?.trim()?Number(s):NaN;
+  const stations=new Map();
+  let stationPoints=[];
+  function stationStatus(){
+    by("stationStatus").textContent=["gsn","am"].filter(k=>by(k+"Stations").checked).map(k=>
+      (k==="gsn"?"GSN":"Shake")+" · "+(stations.get(k)?.length??(stations.has(k)?"unavailable":"loading…"))).join(" · ");
   }
-  function combined(){
-    const now=Date.now(),start=now-({day:1,week:7,month:30}[period]*86400000);
-    const india=indiaReports.filter(e=>e.time>=start&&e.time<=now);
-    // Index only candidate origins. Keep the original 30 s / 40 km match.
-    const buckets=new Map();
-    for(const event of india){
-      const key=Math.floor(event.time/30000);
-      if(!buckets.has(key))buckets.set(key,[]);
-      buckets.get(key).push(event);
+  for(const k of ["gsn","am"])by(k+"Stations").onchange=async()=>{
+    redraw();
+    if(by(k+"Stations").checked&&!stations.get(k)){
+      stations.delete(k);stationStatus();
+      try{
+        const r=await fetch("/api/seismic?source="+k,{signal:AbortSignal.timeout(30000)});
+        if(!r.ok)throw Error();
+        const rows=new Map();
+        for(const line of (await r.text()).split(/\r?\n/)){
+          if(!line||line.startsWith("#"))continue;
+          const [net,sta,y,x,,site,start,end]=line.split("|"),lat=number(y),lon=number(x);
+          if(utc(start)>Date.now()||utc(end)<Date.now())continue;
+          if(!(Math.abs(lat)<=90&&Math.abs(lon)<=180))continue;
+          rows.set(net+"."+sta,{lat,lon,name:net+"."+sta+" · "+site});
+        }
+        if(!rows.size)throw Error();
+        stations.set(k,[...rows.values()]);
+      }catch{stations.set(k,null);}
+      redraw();
     }
-    const unmatched=new Set(india);
-    filtered=worldwide.filter(event=>{
-      if(!unmatched.size)return true;
-      const key=Math.floor(event.time/30000);
-      let match;
-      for(let i=key+1;i>=key-1&&!match;i--)match=buckets.get(i)?.find(local=>unmatched.has(local)&&sameOrigin(local,event));
-      if(!match)return true;
-      unmatched.delete(match);
-      return false;
-    }).concat(india).sort((a,b)=>b.time-a.time);
-    if(selected){
-      selected=filtered.find(e=>e.id===selected.id)||india.find(e=>sameOrigin(e,selected))||null;
-      if(!selected){zoom=1;cx=cy=.5;}
+    stationStatus();
+  };
+  function drawStations(x,y,w,h){
+    stationPoints=[];
+    for(const k of ["gsn","am"]){
+      if(!by(k+"Stations").checked)continue;
+      ctx.fillStyle=k==="gsn"?"#2343a1":"#8037a6";
+      ctx.strokeStyle="#fff";ctx.lineWidth=.8;
+      for(const s of stations.get(k)||[]){
+        const px=x((s.lon+180)/360),py=y((90-s.lat)/180);
+        if(px<0||py<0||px>w||py>h)continue;
+        const r=k==="gsn"?5:3;
+        ctx.beginPath();ctx.moveTo(px,py-r);
+        ctx.lineTo(px+r,k==="gsn"?py+r:py);
+        if(k==="am")ctx.lineTo(px,py+r);
+        ctx.lineTo(px-r,k==="gsn"?py+r:py);ctx.closePath();ctx.fill();ctx.stroke();
+        stationPoints.push({px,py,r:r+2,station:s});
+      }
     }
-    by("quakeStatus").textContent=[
-      (generated||filtered.length)?filtered.length+" events":null,
-      globalNote,indiaNote
-    ].filter(Boolean).join(" · ");
+  }
+  async function readFeed(source,days,min,signal){
+    const response=await fetch("/api/seismic?"+new URLSearchParams({source,days,min}),{signal,cache:"no-store"});
+    if(!response.ok)throw Error();
+    const rows=new Map();
+    for(const line of (await response.text()).split(/\r?\n/)){
+      if(!line||line.startsWith("#"))continue;
+      const [id,t,y,x,z,,,author,,scale,m,,place,type]=line.split("|");
+      if(!id||!t||type?.trim()&&!/earthquake/i.test(type))continue;
+      const time=utc(t),lat=number(y),lon=number(x),mag=number(m),depth=number(z);
+      if(!Number.isFinite(time)||!(Math.abs(lat)<=90&&Math.abs(lon)<=180&&Math.abs(mag)<10))continue;
+      if(source==="ovpf"&&!/^ovpf/i.test(id)&&author!=="OVPF")continue;
+      rows.set(id,{id:source+"-"+id,source,author,scale,time,lat,lon,depth,mag,place:place||"Unnamed epicentre"});
+    }
+    return {rows:[...rows.values()],checked:Date.parse(response.headers.get("X-Checked-UTC"))||Date.now()};
+  }
+  // Match at most one report per catalogue within 30 seconds and 40 km.
+  function combine(reports){
+    const buckets=new Map(),out=[];
+    for(const item of reports){
+      const slot=Math.floor(item.time/30000);
+      let match,best=Infinity;
+      for(let i=slot-1;i<=slot+1;i++)for(const e of buckets.get(i)||[]){
+        const dt=Math.abs(item.time-e.time);
+        if(dt>30000||e.reports.some(r=>r.source===item.source))continue;
+        const dx=((item.lon-e.lon+540)%360-180)*Math.cos((item.lat+e.lat)*Math.PI/360);
+        const km=Math.hypot(item.lat-e.lat,dx)*111.2;
+        const score=km/40+dt/30000;
+        if(km<=40&&score<best){match=e;best=score;}
+      }
+      if(match){match.reports.push(item);continue;}
+      const event={...item,reports:[item]};
+      if(!buckets.has(slot))buckets.set(slot,[]);
+      buckets.get(slot).push(event);out.push(event);
+    }
+    return out.sort((a,b)=>b.time-a.time);
+  }
+  function sources(e){return e.reports.map(r=>catalogues[r.source]).join(" / ");}
+  function render(data,warning=""){
+    generated=data?.checked||0;
+    const start=generated-span()*86400000;
+    const reports=(data?.rows||[]).filter(e=>e.time>=start&&e.time<=generated&&e.mag>=minimum());
+    events=combine(reports);
+    const source=by("quakeSource").value;
+    filtered=source?reports.filter(r=>r.source===source).map(r=>({...r,reports:[r]})).sort((a,b)=>b.time-a.time):events;
+    if(selected)selected=filtered.find(e=>e.id===selected.id)||null;
+    const note=[warning,...(data?.notes||[]),generated?"Checked "+stamp(generated)+" UTC":""].filter(Boolean).join(" · ");
+    by("quakeStatus").textContent=(generated&&(!source||data.available.includes(source))?filtered.length+" events · ":"")+note;
     sortedEvents=filtered.slice().sort((a,b)=>a.mag-b.mag);
     summary();table();redraw();
+    SeismicLab.update(events,period,minimum(),generated,note,data?.available||[]);
   }
-  function render(data,warning=""){
-    events=data?.events||[];generated=data?.generated||0;
-    worldwide=events.filter(e=>e.mag>=minimum());
-    globalNote=warning+(generated&&Date.now()-generated>900000?"USGS feed delayed. ":"")+
-      (generated?"USGS updated "+stamp(generated)+" UTC":"");
-    if(!hazards.hidden)combined();
-    // The research plots require a single catalogue with one minimum magnitude.
-    SeismicLab.update(worldwide,period,minimum(),generated,globalNote);
-  }
-  const ist=t=>new Date(t+19800000).toISOString().slice(0,19).replace("T"," ");
-  let indiaReports=[],checked=0,loadingIndia=false;
-  async function updateIndia(force){
-    if(hazards.hidden||loadingIndia)return;
-    if(!force&&checked&&Date.now()-checked<55000)return;
-    loadingIndia=true;
-    let failed=false;
-    try{
-      const host=location.protocol==="file:"?"http://127.0.0.1:8767":"";
-      const response=await fetch(host+"/api/ncs",{cache:"no-store",signal:AbortSignal.timeout(18000)});
-      if(!response.ok)throw Error();
-      const reports=await response.json();
-      if(!Array.isArray(reports)||!reports.length)throw Error();
-      indiaReports=reports.filter(e=>e&&[e.lat,e.lon,e.time,e.mag].every(Number.isFinite)&&Math.abs(e.lat)<=90&&Math.abs(e.lon)<=180&&Math.abs(e.mag)<20&&
-        (indiaRegionAt(e.lat,e.lon)||/\bIndia$/i.test(e.place)))
-        .map(e=>({...e,ncs:true}));
-      checked=Date.now();
-    }catch{
-      failed=true;
-    }finally{loadingIndia=false;}
-    indiaNote=(failed?"India feed unavailable. ":"")+(checked?
-      (failed?"Saved India reports":"India, all magnitudes (recent reports)")+" checked "+ist(checked)+" IST":"");
-    if(!hazards.hidden)combined();
-  }
+  by("quakeSource").onchange=()=>{limit=30;earthquakes();};
   async function earthquakes(force=false){
     if(hazards.hidden&&by("research").hidden)return;
     if(!hazards.hidden&&typeof worldCoast==="undefined")return;
     if(!hazards.hidden)redraw();
-    updateIndia(force);
     if(!hazards.hidden&&plates===undefined){
       plates=null;
       fetch("plate-boundaries.json").then(r=>r.json()).then(d=>{plates=d;base=null;redraw();})
         .catch(()=>{plateToggle.disabled=true;plateToggle.checked=false;plateToggle.parentElement.lastChild.textContent=" Boundaries unavailable";});
     }
-    const key=(minimum()<4.5?"2.5":"4.5")+"_"+period,old=cache.get(key);
-    if(request?.key===key&&!request.signal.aborted){if(!hazards.hidden)combined();return;}
+    const days=span(),min=minimum()<4.5?"2.5":"4.5",key=days+"-"+min,old=cache.get(key);
+    if(request?.key===key){render(request.partial||old,"Updating…");return;}
     request?.abort();request=null;
     if(!force&&old&&Date.now()-old.at<55000){render(old);return;}
     const task=request=new AbortController();task.key=key;
-    if(!old||old.generated!==generated)render(old,"Loading USGS data… ");
-    const timer=setTimeout(()=>task.abort(),20000);
+    render(old,"Updating…");
+    const timer=setTimeout(()=>task.abort(),21000),results={};
     try{
-      const res=await fetch("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/"+key+".geojson",{signal:task.signal,cache:"no-store"});
-      if(!res.ok)throw Error();
-      const data=await res.json();
-      if(request!==task)return;
-      if(!Array.isArray(data.features)||!Number.isFinite(data.metadata?.generated))throw Error();
-      const list=[],ids=new Set();
-      for(const f of data.features){
-        const [lon,lat,depth]=f.geometry?.coordinates||[],{mag,time,place,type}=f.properties||{};
-        if(type!=="earthquake"||![lon,lat,time,mag].every(Number.isFinite)||Math.abs(lat)>90||Math.abs(lon)>180||Math.abs(mag)>=20)continue;
-        const id=f.id||[time,lat,lon].join("/");
-        if(ids.has(id))continue;
-        ids.add(id);
-        list.push({id,lon,lat,depth,mag,time,status:f.properties.status,place:place||"Unnamed epicentre"});
-      }
-      const entry={events:list.sort((a,b)=>b.time-a.time),generated:data.metadata.generated,at:Date.now()};
-      cache.set(key,entry);render(entry);
-    }catch{if(request===task)render(old,"USGS feed unavailable. "+(old?"Showing saved data. ":""));}
-    finally{clearTimeout(timer);if(request===task)request=null;}
+      await Promise.all(Object.keys(catalogues).map(async source=>{
+        try{results[source]=await readFeed(source,days,min,task.signal);}
+        catch{results[source]=null;}
+        if(request!==task)return;
+        const available=[],rows=[],notes=[];
+        let checked=0;
+        for(const [key,name] of Object.entries(catalogues)){
+          const feed=results[key];
+          if(feed===undefined)continue;
+          if(!feed){notes.push(name+" unavailable");continue;}
+          checked=Math.max(checked,feed.checked);available.push(key);rows.push(...feed.rows);
+          if(feed.rows.length>=20000)notes.push(name+" may be truncated");
+        }
+        const done=Object.keys(results).length===3;
+        if(!done&&old)return;
+        if(!checked&&old){render(old,"Refresh failed · Saved results");return;}
+        task.partial={available,rows,notes,checked,at:Date.now()};
+        if(done&&checked)cache.set(key,task.partial);
+        render(task.partial,done?"":"Updating…");
+      }));
+    }finally{clearTimeout(timer);if(request===task)request=null;}
   }
   function refreshVisible(){
     if(!document.hidden)earthquakes();

@@ -2,7 +2,7 @@
 const SeismicLab=(()=>{
   const by=id=>document.getElementById(id);
   const period=by("labPeriod"),minimum=by("labMagnitude"),container=by("seismicFigures");
-  const titles=["Magnitude distribution","Focal depth distribution","Magnitude vs. focal depth","Earthquake activity timeline","Gutenberg–Richter relationship"];
+  const titles=["Magnitude distribution","Focal depth distribution","Magnitude vs. focal depth","Earthquake activity timeline","Gutenberg–Richter relationship","Earthquake catalogue comparison"];
   const cards=titles.map(title=>{
     const card=document.createElement("article");
     card.className="card lab-figure";
@@ -19,6 +19,30 @@ const SeismicLab=(()=>{
   minimum.onchange=()=>{by("quakeMin").value=minimum.value;by("quakeMin").dispatchEvent(new Event("change"));};
   by("labQuakeRefresh").onclick=()=>by("quakeReload").click();
   by("seismicJump").onclick=()=>by("seismicLab").scrollIntoView({block:"start"});
+  const mode=document.createElement("select");
+  mode.setAttribute("aria-label","Catalogue comparison metric");
+  mode.add(new Option("Matched magnitudes","matched"));
+  mode.add(new Option("Report counts","counts"));
+  cards[5].plot.before(mode);
+  mode.onchange=()=>draw();
+  const names={emsc:"EMSC",shake:"Raspberry Shake",ovpf:"OVPF-IPGP"};
+  function comparison(events,available,colors){
+    const matches=events.filter(e=>e.reports.length>1).slice(0,30).reverse();
+    const traces=available.map(key=>{
+      const name=names[key],color=colors[Object.keys(names).indexOf(key)];
+      if(mode.value==="counts"){
+        const count=events.filter(e=>e.reports.some(r=>r.source===key)).length;
+        return {name,type:"bar",x:[name],y:[count],text:[String(count)],textposition:"auto",marker:{color},hovertemplate:"%{x} · %{y} reports<extra></extra>"};
+      }
+      const rows=matches.map(e=>e.reports.find(r=>r.source===key));
+      return {name,type:"scatter",mode:"markers",marker:{color,size:10,symbol:{emsc:"circle-open",shake:"diamond",ovpf:"square"}[key]},
+        x:rows.map((_,i)=>i+1+(Object.keys(names).indexOf(key)-1)*.16),y:rows.map(r=>r?.mag??null),
+        text:rows.map(r=>r?r.place+" · "+new Date(r.time).toISOString().slice(0,19)+" UTC<br>"+(r.author||name)+" · "+(r.scale||"M"):""),
+        hovertemplate:"%{text} %{y:.2f}<extra>"+name+"</extra>"};
+    });
+    if(mode.value==="counts")return [traces,"Catalogue","Reports","Counts before matching. OVPF-IPGP covers Réunion. Catalogues may share reports and have different coverage."];
+    return [matches.length?traces:null,"Matched event · oldest to newest","Reported magnitude","Latest 30 matches within 30 s and 40 km. Points are offset horizontally. Magnitude scales may differ. Catalogues can share origins. OVPF-IPGP covers Réunion."];
+  }
   let latest,revision=0;
   function histogram(values,width,unit,origin=0){
     if(!values.length)return null;
@@ -49,7 +73,7 @@ const SeismicLab=(()=>{
     const depthNote=depths.length+" of "+events.length+" events have reported depths.";
     const utc=t=>new Date(t).toISOString().slice(5,16).replace("T"," ");
     return [
-      [histogram(mags,.2,"M",cutoff),"Magnitude","Earthquakes","USGS reported magnitudes grouped in 0.2-unit intervals."],
+      [histogram(mags,.2,"M",cutoff),"Magnitude","Earthquakes","Catalogue magnitudes grouped in 0.2-unit intervals."],
       [histogram(depths.map(e=>e.depth),20,"km"),"Focal depth (km)","Earthquakes",depthNote+" Bins span 20 km."],
       [depths.length?{type:"scatter",mode:"markers",x:depths.map(e=>e.mag),y:depths.map(e=>e.depth),
         text:depths.map(e=>e.place+" · "+utc(e.time)+" UTC"),hovertemplate:"%{text}<br>M %{x} · %{y} km<extra></extra>"}:null,
@@ -57,7 +81,7 @@ const SeismicLab=(()=>{
       [{type:"scatter",mode:"lines+markers",x:counts.map((_,i)=>new Date(start+i*step).toISOString()),y:counts,
         text:counts.map((_,i)=>utc(start+i*step)+" – "+utc(start+(i+1)*step)+" UTC"),
         hovertemplate:"%{text}<br>%{y} earthquakes<extra></extra>"},"Interval start (UTC)","Earthquakes",
-        "Events per "+interval+"-hour interval, ending at the USGS feed update time."],
+        "Events per "+interval+"-hour interval, ending at the catalogue check time."],
       [{type:"scatter",mode:"lines+markers",x:thresholds,y:cumulative.map(v=>Math.log10(v)),customdata:cumulative,
         hovertemplate:"M ≥ %{x:.1f}<br>N = %{customdata}<br>log₁₀ N = %{y:.3f}<extra></extra>"},
         "Magnitude threshold (M)","log₁₀ N (≥ M)","Observed cumulative counts at 0.1 magnitude steps. Short windows and incomplete reporting can affect the slope."]
@@ -115,7 +139,7 @@ const SeismicLab=(()=>{
   async function draw(){
     const token=++revision;cancelJob?.();
     if(!visible||!latest||by("research").hidden||typeof AtlasScience==="undefined")return;
-    const [events,windowName,cutoff,generated,message]=latest;
+    const [events,windowName,cutoff,generated,message,available]=latest;
     const dark=document.documentElement.dataset.theme==="dark",style=getComputedStyle(container);
     const color=name=>style.getPropertyValue(name).trim();
     const colors=dark?["#3abdf2","#42d5bc","#ffb358","#78a7ff","#fd8298"]:["#0979b3","#008171","#bc5b00","#325ac4","#bf3657"];
@@ -134,9 +158,9 @@ const SeismicLab=(()=>{
       for(const [i,{plot,button,note}] of cards.entries()){
         if(i)await new Promise(resolve=>requestAnimationFrame(resolve));
         if(token!==revision||!visible||by("research").hidden)return;
-        const [trace,xTitle,yTitle,description]=specs[i];
+        const [trace,xTitle,yTitle,description]=i===5?comparison(events,available,colors):specs[i];
         note.textContent=description;
-        if(!trace){if(plot.data)engine.purge(plot);plot.textContent="No reported focal depths.";continue;}
+        if(!trace){if(plot.data)engine.purge(plot);plot.textContent=i===5?"No shared events in this selection. Try Report counts or a longer period.":"No reported focal depths.";continue;}
         if(!plot.data)plot.replaceChildren();
         const axis=t=>({title:{text:t,font:{size:12},standoff:12},tickfont:{size:11},automargin:true,gridcolor:color("--edge"),zerolinecolor:color("--edge"),nticks:5});
         const xaxis=axis(xTitle),yaxis=axis(yTitle);
@@ -146,21 +170,27 @@ const SeismicLab=(()=>{
           yaxis.rangemode="tozero";
           if(Math.max(...trace.y)<6)yaxis.dtick=1;
         }
-        trace.marker={color:colors[i],size:i===2?8:5,opacity:i===2 ? .67 : .9};
+        if(i===5){
+          if(mode.value==="matched"){
+            const n=trace[0].x.length;
+            Object.assign(xaxis,{range:[.5,n+.5],dtick:Math.max(1,Math.ceil(n/6)),tick0:1});
+          }else yaxis.rangemode="tozero";
+        }
+        else trace.marker={color:colors[i],size:i===2?8:5,opacity:i===2 ? .67 : .9};
         if(trace.mode==="lines+markers")trace.line={color:colors[i],width:2};
-        await engine.react(plot,[trace],{height:390,autosize:true,margin:{t:26,r:22,b:76,l:62},
+        await engine.react(plot,i===5?trace:[trace],{height:390,autosize:true,margin:{t:i===5?68:26,r:22,b:76,l:62},
           paper_bgcolor:color("--surface"),plot_bgcolor:color("--surface"),font:{color:color("--ink"),family:"system-ui"},
-          xaxis,yaxis,showlegend:false,bargap:.12},{responsive:true,displaylogo:false,displayModeBar:false});
+          xaxis,yaxis,showlegend:i===5&&mode.value==="matched",legend:{orientation:"h",y:1.03,yanchor:"bottom",font:{size:10}},bargap:.12},{responsive:true,displaylogo:false,displayModeBar:false});
         if(token!==revision)return;
         button.disabled=false;
-        button.onclick=()=>engine.downloadImage(plot,{format:"png",scale:2,filename:"USGS-"+titles[i]+"-"+windowName+"-M"+cutoff});
+        button.onclick=()=>engine.downloadImage(plot,{format:"png",scale:2,filename:"Somyra-"+titles[i]+"-"+windowName+"-M"+cutoff});
       }
     }catch(error){if(token===revision)by("labQuakeStatus").textContent=message+" · "+error.message;}
   }
   new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
-  return {update(events,windowName,cutoff,generated,message){
+  return {update(events,windowName,cutoff,generated,message,available){
     period.value=windowName;minimum.value=String(cutoff);
     by("labQuakeStatus").textContent="Worldwide · "+message;
-    latest=[events,windowName,cutoff,generated,message];draw();
+    latest=[events,windowName,cutoff,generated,message,available];draw();
   }};
 })();
