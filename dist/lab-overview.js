@@ -105,8 +105,15 @@ const LabOverview=(()=>{
   }
   csv.onclick=()=>{
     const lines=["latitude,longitude,interval,timezone,time_local,temp_c,dew_point_c,precipitation_mm,high_c,low_c,rain_mm"];
-    for(const c of charts)for(const [t,a,b,v] of c.rows){
-      lines.push([location.lat,location.lon,...(c.daily?["daily",zone,t,null,null,null,a,b,v]:["hourly",zone,t,a,b,v,null,null,null])].join(","));
+    // Both series use the forecast location's calendar dates, including across midnight.
+    const [hourly,daily]=charts;
+    const byDate=new Map(daily.rows.map(([date,...values])=>[date,values]));
+    for(const [time,temp,dew,precip] of hourly.rows){
+      const [high,low,rain]=byDate.get(time.slice(0,10))||[];
+      lines.push([location.lat,location.lon,"hourly",zone,time,temp,dew,precip,high,low,rain].join(","));
+    }
+    for(const [date,high,low,rain] of daily.rows){
+      lines.push([location.lat,location.lon,"daily",zone,date,null,null,null,high,low,rain].join(","));
     }
     const url=URL.createObjectURL(new Blob([lines.join("\r\n")],{type:"text/csv"}));download(url,"forecast.csv");
     setTimeout(()=>URL.revokeObjectURL(url),1000);
