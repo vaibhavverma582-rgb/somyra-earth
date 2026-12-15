@@ -22,7 +22,7 @@ const EarthDesk=(()=>{
     const max=(list,k)=>list.reduce((a,b)=>Number.isFinite(b[k])&&(!a||a[k]<b[k])?b:a,null);
     const high=max(filtered,"mag"),last=filtered[0],deep=max(filtered,"depth");
     const items=[
-      [(generated||filtered.length)?String(filtered.length).padStart(2,"0"):"—","Past "+ranges[period]+" · M "+minimum().toFixed(1)+"+"],
+      [(generated||filtered.length)?String(filtered.length).padStart(2,"0"):"—","Past "+ranges[period]+(by("quakeSource").value==="ncs"?" · India, all magnitudes":" · M "+minimum().toFixed(1)+"+")],
       [high?.mag.toFixed(1),high?.place],[last?"M "+last.mag.toFixed(1):null,last?.place],
       [deep?depth(deep):null,deep?.place]
     ];
@@ -208,7 +208,7 @@ const EarthDesk=(()=>{
   const buttons=hazards.querySelectorAll(".quake-zoom button:not(#quakeFull)");
   buttons.forEach((b,i)=>b.onclick=()=>{if(i===2){selected=null;cx=cy=.5;hazards.querySelector("tr[data-selected]")?.removeAttribute("data-selected");}zoom=i===2?1:Math.min(12,Math.max(1,zoom*(i===0?1.6:1/1.6)));redraw();});
   const ist=t=>new Date(t+19800000).toISOString().slice(0,19).replace("T"," ");
-  const catalogues={emsc:"EMSC",shake:"Raspberry Shake",ovpf:"OVPF-IPGP"};
+  const catalogues=SeismicLab.catalogues;
   const span=()=>({day:1,week:7,month:30}[period]);
   const utc=s=>Date.parse(/Z$/.test(s)?s:s+"Z");
   const number=s=>s?.trim()?Number(s):NaN;
@@ -261,6 +261,28 @@ const EarthDesk=(()=>{
     }
   }
   async function readFeed(source,days,min,signal){
+    if(source==="usgs"){
+      const range={1:"day",7:"week",30:"month"}[days];
+      const response=await fetch("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/"+min+"_"+range+".geojson",{signal,cache:"no-store"});
+      if(!response.ok)throw Error();
+      const data=await response.json(),rows=new Map();
+      if(!Array.isArray(data.features)||!Number.isFinite(data.metadata?.generated))throw Error();
+      for(const f of data.features){
+        const [lon,lat,depth]=f.geometry?.coordinates||[],{mag,time,place,type,magType}=f.properties||{};
+        if(type!=="earthquake"||!f.id||![lon,lat,time,mag].every(Number.isFinite)||Math.abs(lat)>90||Math.abs(lon)>180||Math.abs(mag)>=10)continue;
+        rows.set(f.id,{id:"usgs-"+f.id,source,scale:magType,time,lat,lon,depth,mag,place:place||"Unnamed epicentre"});
+      }
+      return {rows:[...rows.values()],checked:data.metadata.generated};
+    }
+    if(source==="ncs"){
+      const response=await fetch("/api/ncs",{signal,cache:"no-store"});
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      if(!Array.isArray(data)||!data.length)throw Error();
+      const rows=data.filter(e=>e&&[e.lat,e.lon,e.time,e.mag].every(Number.isFinite)&&Math.abs(e.lat)<=90&&Math.abs(e.lon)<=180&&Math.abs(e.mag)<10&&
+        (indiaRegionAt(e.lat,e.lon)||/\bIndia$/i.test(e.place))).map(e=>({...e,source}));
+      return {rows,checked:Date.now()};
+    }
     const response=await fetch("/api/seismic?"+new URLSearchParams({source,days,min}),{signal,cache:"no-store"});
     if(!response.ok)throw Error();
     const rows=new Map();
@@ -300,10 +322,11 @@ const EarthDesk=(()=>{
   function render(data,warning=""){
     generated=data?.checked||0;
     const start=generated-span()*86400000;
-    const reports=(data?.rows||[]).filter(e=>e.time>=start&&e.time<=generated&&e.mag>=minimum());
+    const recent=(data?.rows||[]).filter(e=>e.time>=start&&e.time<=generated);
+    const reports=recent.filter(e=>e.mag>=minimum());
     events=combine(reports);
     const source=by("quakeSource").value;
-    filtered=source?reports.filter(r=>r.source===source).map(r=>({...r,reports:[r]})).sort((a,b)=>b.time-a.time):events;
+    filtered=source?(source==="ncs"?recent:reports).filter(r=>r.source===source).map(r=>({...r,reports:[r]})).sort((a,b)=>b.time-a.time):events;
     if(selected)selected=filtered.find(e=>e.id===selected.id)||null;
     const note=[warning,...(data?.notes||[]),generated?"Checked "+stamp(generated)+" UTC":""].filter(Boolean).join(" · ");
     by("quakeStatus").textContent=(generated&&(!source||data.available.includes(source))?filtered.length+" events · ":"")+note;
@@ -311,7 +334,7 @@ const EarthDesk=(()=>{
     summary();table();redraw();
     SeismicLab.update(events,period,minimum(),generated,note,data?.available||[]);
   }
-  by("quakeSource").onchange=()=>{limit=30;earthquakes();};
+  by("quakeSource").onchange=()=>{by("quakeMin").hidden=by("quakeSource").value==="ncs";limit=30;earthquakes();};
   async function earthquakes(force=false){
     if(hazards.hidden&&by("research").hidden)return;
     if(!hazards.hidden&&typeof worldCoast==="undefined")return;
@@ -340,9 +363,10 @@ const EarthDesk=(()=>{
           if(feed===undefined)continue;
           if(!feed){notes.push(name+" unavailable");continue;}
           checked=Math.max(checked,feed.checked);available.push(key);rows.push(...feed.rows);
+          if(key==="ncs"&&days>1)notes.push("India NCS · recent reports only");
           if(feed.rows.length>=20000)notes.push(name+" may be truncated");
         }
-        const done=Object.keys(results).length===3;
+        const done=Object.keys(results).length===Object.keys(catalogues).length;
         if(!done&&old)return;
         if(!checked&&old){render(old,"Refresh failed · Saved results");return;}
         task.partial={available,rows,notes,checked,at:Date.now()};

@@ -1,5 +1,4 @@
 .openai/
-api/ncs.py
 .vercel/
 **/__pycache__/
 *.pyc
