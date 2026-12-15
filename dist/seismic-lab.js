@@ -157,8 +157,9 @@ const SeismicLab=(()=>{
     const colors=dark?["#3abdf2","#42d5bc","#ffb358","#78a7ff","#fd8298","#cb99ff"]:["#0979b3","#008171","#bc5b00","#325ac4","#bf3657","#8341ac"];
 
     for(const {plot,button,note} of cards){
-      button.disabled=true;note.textContent="";
+      button.disabled=true;
       if(!events.length){
+        note.textContent="";
         if(plot.data)window.Plotly.purge(plot);
         plot.textContent=generated?"No earthquakes match this selection.":message;
       }
@@ -194,7 +195,7 @@ const SeismicLab=(()=>{
         }
         else trace.marker={color:colors[i],size:i===2?8:5,opacity:i===2 ? .67 : .9};
         if(trace.mode==="lines+markers")trace.line={color:colors[i],width:2};
-        await engine.react(plot,i===5?trace:[trace],{height:390,autosize:true,margin:{t:i===5?112:26,r:22,b:76,l:62},
+        await engine.react(plot,i===5?trace:[trace],{autosize:true,margin:{t:i===5?90:14,r:18,b:48,l:54},
           paper_bgcolor:color("--surface"),plot_bgcolor:color("--surface"),font:{color:color("--ink"),family:"system-ui"},
           xaxis,yaxis,showlegend:i===5,legend:{orientation:"h",y:1.03,yanchor:"bottom",font:{size:10}},bargap:.12},{responsive:true,displaylogo:false,displayModeBar:false});
         if(token!==revision)return;

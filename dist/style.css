@@ -391,15 +391,16 @@ body:has(#quakeViewer.expanded){overflow:hidden}
 #seismicLab{margin-top:36px;scroll-margin:18px}
 #seismicTitle{margin:0 auto 0 0;font-size:21px;letter-spacing:-.025em}
 #labQuakeStatus{margin:12px 0 20px;color:var(--secondary);font-size:14px}
-#seismicFigures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+#seismicFigures{--chart-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 #seismicFigures article{padding:18px 20px}
 #seismicFigures .figure-heading{min-height:44px}
 #seismicFigures button{border:none;color:var(--accent);font-size:14px;background:transparent;padding:4px}
 #seismicFigures button:disabled{opacity:.5}
-#seismicFigures p{margin:auto 0 4px;font-size:13px;color:var(--secondary);line-height:1.45;border-top:1px solid var(--edge);padding-top:12px}
-#seismicFigures .seis-plot{min-width:0;min-height:360px;display:grid;align-items:center;color:var(--secondary)}
+#seismicFigures p{margin:4px 0 0;font-size:13px;color:var(--secondary);line-height:1.45;border-top:1px solid var(--edge);padding-top:8px}
+#seismicFigures .seis-plot{min-width:0;height:360px;flex:none;color:var(--secondary)}
+#seismicFigures .seis-plot:not(.js-plotly-plot):not(:empty){height:auto;padding:16px 0}
 @media(max-width:1020px){#seismicFigures{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:650px){#seismicFigures{gap:14px}#seismicFigures article{padding:14px 10px}#seismicTitle{width:100%}#research #seismicJump{margin-left:0}}
+@media(max-width:650px){#seismicFigures{gap:12px}#seismicFigures article{padding:10px}#seismicFigures .figure-heading{min-height:34px}#seismicFigures .seis-plot{height:300px}#seismicFigures article:first-child .seis-plot{height:380px}#seismicTitle{width:100%}#research #seismicJump{margin-left:0}}
 #quakePin,#quakeCaption{position:absolute;pointer-events:none;z-index:1}
 #quakePin{width:32px;height:42px;transform:translate(-50%,-100%);filter:drop-shadow(0 2px 3px #18233b66)}
 #quakePin:before{content:"";position:absolute;left:50%;top:100%;transform:translate(-50%,-50%);width:18px;height:18px;border-radius:50%;border:2px solid white;box-shadow:0 0 0 3px #bf123e,0 0 0 8px #e11d4833}
