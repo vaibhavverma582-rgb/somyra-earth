@@ -2,7 +2,7 @@
 const SeismicLab=(()=>{
   const by=id=>document.getElementById(id);
   const period=by("labPeriod"),minimum=by("labMagnitude"),container=by("seismicFigures");
-  const titles=["Magnitude distribution","Focal depth distribution","Magnitude vs. focal depth","Earthquake activity timeline","Gutenberg–Richter relationship","Earthquake catalogue comparison"];
+  const titles=["Magnitude distribution","Focal depth distribution","Magnitude vs. focal depth","Earthquake activity timeline","Gutenberg–Richter relationship","Earthquake catalogue comparison · Reports over time"];
   const cards=titles.map(title=>{
     const card=document.createElement("article");
     card.className="card lab-figure";
@@ -19,42 +19,24 @@ const SeismicLab=(()=>{
   minimum.onchange=()=>{by("quakeMin").value=minimum.value;by("quakeMin").dispatchEvent(new Event("change"));};
   by("labQuakeRefresh").onclick=()=>by("quakeReload").click();
   by("seismicJump").onclick=()=>by("seismicLab").scrollIntoView({block:"start"});
-  const mode=document.createElement("select");
-  mode.setAttribute("aria-label","Catalogue comparison metric");
-  mode.add(new Option("Reports over time","counts"));
-  mode.add(new Option("Matched magnitudes","matched"));
-  cards[5].plot.before(mode);
   container.prepend(cards[5].plot.parentElement);
-  mode.onchange=()=>draw();
   const names={emsc:"EMSC",shake:"Raspberry Shake",ovpf:"OVPF-IPGP",usgs:"USGS",ncs:"India NCS",geonet:"GeoNet NZ"};
   function comparison(events,available,colors,windowName,until){
-    const matches=events.filter(e=>e.reports.length>1).slice(0,30).reverse();
     const hours={day:24,week:168,month:720}[windowName],interval={day:1,week:6,month:24}[windowName];
     const start=until-hours*3600000,step=interval*3600000;
     const times=Array.from({length:hours/interval},(_,i)=>new Date(start+i*step).toISOString());
     const traces=Object.keys(names).map((key,i)=>{
       const name=names[key],color=colors[i],ok=available.includes(key);
-      const series={name:ok?name:name+" (pending or unavailable)",type:"scatter",mode:"lines+markers",
-        line:{color,width:2,dash:["solid","dash","dot","dashdot","longdash","longdashdot"][i]},
-        marker:{color,size:8,symbol:"circle"}};
-      if(mode.value==="counts"){
-        const y=times.map(()=>ok?0:null);
-        for(const e of events)for(const r of e.reports){
-          if(r.source===key&&ok&&r.time>=start&&r.time<=until)y[Math.min(y.length-1,Math.floor((r.time-start)/step))]++;
-        }
-        if(ok)series.name+=" ("+y.reduce((a,b)=>a+b,0)+")";
-        return {name:series.name,type:"bar",marker:{color},x:times,y,
-          hovertemplate:name+" · %{y} reports<extra></extra>"};
+      const y=times.map(()=>ok?0:null);
+      for(const e of events)for(const r of e.reports){
+        if(r.source===key&&ok&&r.time>=start&&r.time<=until)y[Math.min(y.length-1,Math.floor((r.time-start)/step))]++;
       }
-      const rows=matches.map(e=>e.reports.find(r=>r.source===key));
-      if(ok&&!rows.some(Boolean))series.name+=" (no matches)";
-      return {...series,x:rows.map((_,j)=>j+1),y:rows.map(r=>r?.mag??null),connectgaps:false,
-        text:rows.map(r=>r?r.place+" · "+new Date(r.time).toISOString().slice(0,19)+" UTC<br>"+(r.author||name)+" · "+(r.scale||"M"):""),
-        hovertemplate:"%{text} %{y:.2f}<extra>"+name+"</extra>"};
+      const label=ok?name+" ("+y.reduce((a,b)=>a+b,0)+")":name+" (pending or unavailable)";
+      return {name:label,type:"bar",marker:{color},x:times,y,
+        hovertemplate:name+" · %{y} reports<extra></extra>"};
     });
     const coverage=" India NCS covers recent Indian reports only. OVPF-IPGP covers Réunion. GeoNet covers New Zealand and its region. Catalogues may share origins.";
-    if(mode.value==="counts")return [traces,"Interval start (UTC)","Reports","Reports per "+interval+"-hour interval at the selected magnitude threshold. Legend totals are before matching. Zero means no matching reports returned."+coverage];
-    return [matches.length?traces:null,"Matched event · oldest to newest","Reported magnitude","Latest 30 matches within 30 s and 40 km. Gaps indicate missing reports. Magnitude scales may differ."+coverage];
+    return [traces,"Interval start (UTC)","Reports","Reports per "+interval+"-hour interval at the selected magnitude threshold. Legend totals are before matching. Zero means no matching reports returned."+coverage];
   }
   let latest,revision=0;
   function histogram(values,width,unit,origin=0){
@@ -174,7 +156,7 @@ const SeismicLab=(()=>{
         if(token!==revision||!visible||by("research").hidden)return;
         const [trace,xTitle,yTitle,description]=i===5?comparison(events,available,colors,windowName,generated):specs[i];
         note.textContent=description;
-        if(!trace){if(plot.data)engine.purge(plot);plot.textContent=i===5?"No shared events in this selection. Try Reports over time or a longer period.":"No reported focal depths.";continue;}
+        if(!trace){if(plot.data)engine.purge(plot);plot.textContent="No reported focal depths.";continue;}
         if(!plot.data)plot.replaceChildren();
         const axis=t=>({title:{text:t,font:{size:12},standoff:12},tickfont:{size:11},automargin:true,gridcolor:color("--edge"),zerolinecolor:color("--edge"),nticks:5});
         const xaxis=axis(xTitle),yaxis=axis(yTitle);
@@ -185,20 +167,15 @@ const SeismicLab=(()=>{
           if(Math.max(...trace.y)<6)yaxis.dtick=1;
         }
         if(i===5){
-          if(mode.value==="matched"){
-            const n=trace[0].x.length;
-            Object.assign(xaxis,{range:[.5,n+.5],dtick:Math.max(1,Math.ceil(n/6)),tick0:1});
-          }else{
-            Object.assign(xaxis,{type:"date",tickformat:"%H:%M<br>%d %b",nticks:4});
-            yaxis.rangemode="tozero";
-            if(trace.every(t=>t.y.every(v=>v<6)))yaxis.dtick=1;
-          }
+          Object.assign(xaxis,{type:"date",tickformat:"%H:%M<br>%d %b",nticks:4});
+          yaxis.rangemode="tozero";
+          if(trace.every(t=>t.y.every(v=>v<6)))yaxis.dtick=1;
         }
         else trace.marker={color:colors[i],size:i===2?8:5,opacity:i===2 ? .67 : .9};
         if(trace.mode==="lines+markers")trace.line={color:colors[i],width:2};
         await engine.react(plot,i===5?trace:[trace],{autosize:true,margin:{t:i===5?90:14,r:18,b:48,l:54},
           paper_bgcolor:color("--surface"),plot_bgcolor:color("--surface"),font:{color:color("--ink"),family:"system-ui"},
-          ...(i===5&&mode.value==="counts"?{barmode:"group",hovermode:"x unified"}:{}),
+          ...(i===5?{barmode:"group",hovermode:"x unified"}:{}),
           xaxis,yaxis,showlegend:i===5,legend:{orientation:"h",y:1.03,yanchor:"bottom",font:{size:10}},bargap:.12},{responsive:true,displaylogo:false,displayModeBar:false});
         if(token!==revision)return;
         button.disabled=false;
