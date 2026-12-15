@@ -371,12 +371,13 @@ const AtlasScience=(()=>{
     event.stopPropagation();
   },{capture:true,passive:false});
   function chartConfig(layout,config){
+    config.displayModeBar=false;
     if(!matchMedia("(pointer: coarse)").matches)return config;
     layout.dragmode=false;
     for(const key of Object.keys(layout)){
       if(/^[xy]axis[0-9]*$/.test(key))layout[key]={...layout[key],fixedrange:true};
     }
-    return {...config,displayModeBar:false,scrollZoom:false,doubleClick:false};
+    return {...config,scrollZoom:false,doubleClick:false};
   }
   let library;
   function plotting(){
