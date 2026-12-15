@@ -334,7 +334,7 @@ const WorldAtlas=(()=>{
       dc.beginPath();path(worldCoast);
       if(document.getElementById("showCountries").checked)path(worldBorders);
       dc.lineWidth=(terrainLayer(key)?.55:.85)*pixelRatio;dc.strokeStyle=terrainLayer(key)?"rgba(12,35,50,.55)":"rgba(41,64,63,.74)";dc.stroke();
-      if(document.getElementById("showStates").checked){
+      if(document.getElementById("showStates").checked&&typeof worldStates!=="undefined"){
         dc.save();
         dc.beginPath();path(worldStates);
         dc.lineWidth=(zoom<2?.5:.72)*pixelRatio;

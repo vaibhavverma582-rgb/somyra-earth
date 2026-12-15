@@ -126,6 +126,15 @@
       ]
     },
     {
+      "source": "/:file(world-states|world-places|world-vectors|world-coast|india-regions|places|marine-areas|boundaries|coast|d3-array.min|d3-geo.min).js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
       "source": "/:file(storm-geography|plate-boundaries).json",
       "headers": [
         {

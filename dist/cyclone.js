@@ -363,7 +363,8 @@
       map.on('webglcontextlost',()=>{ready=false;fallback();});
       map.on('webglcontextrestored',()=>{q('fallback').setAttribute('hidden','');q('mapstatus').textContent='';ready=true;paint();});
       map.on('error',()=>{if(!ready)fallback();});
-      map.on('load',()=>{
+      // The style can accept layers before the detailed coastline finishes tiling.
+      map.once('style.load',()=>{
         q('fallback').setAttribute('hidden','');q('mapstatus').textContent='';
         map.resize();
         ready=true;

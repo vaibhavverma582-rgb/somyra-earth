@@ -624,7 +624,7 @@ function loadPart(group){
     const url=item.dataset.src;
     if(!modules.has(url)){
       const script=document.createElement("script");
-      script.async=false;script.src=url;
+      script.async=group==="grid"||group==="imagery";script.src=url;
       modules.set(url,new Promise((resolve,reject)=>{
         script.onload=resolve;
         script.onerror=()=>{modules.delete(url);script.remove();reject(Error("Section unavailable. Select the tab to retry."));};
@@ -635,6 +635,42 @@ function loadPart(group){
   }));
 }
 let cycloneStarted=false,navigation=0;
+const mapGroups=["grid","search","geo","shared","map"];
+const stormGroups=["imagery","search","geo","shared","cyclones"];
+const hinted=new Set(),preparing=new Map();
+function hintAsset(url,as){
+  if(hinted.has(url)||location.protocol==="file:")return;
+  hinted.add(url);
+  const link=document.createElement("link");
+  link.rel="prefetch";link.as=as;link.href=url;link.fetchPriority="low";
+  document.head.append(link);
+}
+function prepareRoute(route){
+  if(Date.now()-(preparing.get(route)||0)<10000)return;
+  preparing.set(route,Date.now());
+  if(route==="world-map"&&!paintMap){
+    hintAsset("world-land.png","image");
+    loadPart("grid").then(()=>NativeGrid.load("temp",time,"surface","gfs25",true,1)).catch(()=>{});
+  }else if(route==="cyclones"&&!cycloneStarted){
+    hintAsset("earth-blue-marble.jpg","image");
+    hintAsset("storm-geography.json?v=mesh4","fetch");
+    loadPart("imagery").then(()=>StormWeather.prepare()).catch(()=>{});
+  }
+}
+const canWarm=()=>!document.hidden&&!navigator.connection?.saveData&&!/2g/.test(navigator.connection?.effectiveType||"");
+for(const link of document.querySelectorAll('.atlas-nav a[href="#world-map"],.atlas-nav a[href="#cyclones"]')){
+  const warm=()=>{if(canWarm())prepareRoute(link.hash.slice(1));};
+  for(const event of ["pointerenter","focus","pointerdown"])link.addEventListener(event,warm,{once:true});
+}
+// Download shared geography at low priority without executing inactive views.
+window.addEventListener("load",()=>{
+  if(!canWarm()||document.body.dataset.page!=="workspace"||/3g/.test(navigator.connection?.effectiveType||""))return;
+  for(const group of new Set([...mapGroups,...stormGroups])){
+    for(const script of document.querySelectorAll('script[data-part="'+group+'"]')){
+      if(!modules.has(script.dataset.src))hintAsset(script.dataset.src,"script");
+    }
+  }
+},{once:true});
 async function navigate(){
   const ticket=++navigation;
   const links=[...document.querySelectorAll(".atlas-nav a")];
@@ -662,7 +698,8 @@ async function navigate(){
   }else if(forecastNeeded&&(!current||Date.now()-current.started>=900000))refresh();
   else if(deferredForecast||overview||route==="comparison"||world)render();
   else if(!forecastNeeded)showLocation();
-  const parts=world?["search","geo","shared","map"]:route==="cyclones"?["search","geo","shared","cyclones"]:
+  prepareRoute(route);
+  const parts=world?mapGroups:route==="cyclones"?stormGroups:
     route==="observatory"?["geo","shared"]:route==="research"?["geo","research"]:[];
   try{
     if(parts.length)await Promise.all(parts.map(loadPart));

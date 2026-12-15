@@ -80,17 +80,20 @@ const StormWeather = (() => {
   // Blue Marble is a static equirectangular mosaic. Sample each Mercator
   // scanline at its geographic latitude, using the same XYZ grid as the IR.
   let earthImage;
+  function loadEarth(){
+    if(!earthImage){
+      const image=new Image();
+      image.src="earth-blue-marble.jpg";
+      earthImage=image.decode().then(()=>image).catch(error=>{earthImage=null;throw error;});
+    }
+    return earthImage;
+  }
   async function earthTile({url},{signal}){
     const src=url.replace('stormearth://','https://');
     if(!src.startsWith(api+'image?products=globalir&'))throw Error('Invalid Earth imagery');
     const query=new URL(src).searchParams;
     const [x,y,z]=['x','y','z'].map(key=>Number(query.get(key)));
-    if(!earthImage){
-      const image=new Image();
-      image.src=WorldAtlas.marbleUrl;
-      earthImage=image.decode().then(()=>image).catch(error=>{earthImage=null;throw error;});
-    }
-    const [earth,data]=await Promise.all([earthImage,fetchTile(src,signal).catch(()=>{
+    const [earth,data]=await Promise.all([loadEarth(),fetchTile(src,signal).catch(()=>{
       signal.throwIfAborted();
       return parentTile(src,signal);
     })]);
@@ -241,9 +244,8 @@ const StormWeather = (() => {
       const x=((lon+180)%360+360)%360/360*n,y=(1-Math.asinh(Math.tan(lat*rad))/Math.PI)*n/2;
       const url=frame.tiles[0].replace('{z}',z).replace('{x}',Math.floor(x)).replace('{y}',Math.floor(y));
       try{
-        const res=await fetch(url,{signal:AbortSignal.timeout(6000)});
-        if(!res.ok)continue;
-        const image=await createImageBitmap(await res.blob());
+        const bytes=await fetchTile(url,AbortSignal.timeout(6000));
+        const image=await createImageBitmap(new Blob([bytes]));
         const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
         const ctx=canvas.getContext('2d');
         try{ctx.drawImage(image,Math.floor((x%1)*image.width),Math.floor((y%1)*image.height),1,1,0,0,1,1);}
@@ -414,6 +416,7 @@ const StormWeather = (() => {
     }
     map.on('moveend',checkCoverage);map.on('resize',checkCoverage);
     compositeTimes().catch(()=>{});
+    if(canWarm()&&!/3g/.test(navigator.connection?.effectiveType||""))regionalFrames().catch(()=>{});
     imagery.addEventListener('focus',()=>{
       if(navigator.connection?.saveData)return;
       regionalFrames().catch(()=>{});
@@ -438,5 +441,20 @@ const StormWeather = (() => {
     };
     return position;
   }
-  return {mount};
+  function prepare(){
+    loadEarth().catch(()=>{});
+    if(canWarm()&&!/3g/.test(navigator.connection?.effectiveType||"")){
+      resolve("earth").then(frame=>{
+        if(Date.now()-frame.time>7200000||frame.time>Date.now()||!canWarm())return;
+        // Initial world view uses four level-one tiles. Reuse exact observation URLs.
+        const template=frame.tileAt(frame.time).replace("stormtile://","https://");
+        for(const x of [0,1])for(const y of [0,1]){
+          const src=template.replace("{z}",1).replace("{x}",x).replace("{y}",y);
+          fetchTile(src,AbortSignal.timeout(8000)).catch(()=>{});
+        }
+      }).catch(()=>{});
+    }
+    return compositeTimes();
+  }
+  return {mount,prepare};
 })();

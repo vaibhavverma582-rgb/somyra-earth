@@ -40,6 +40,18 @@ const NativeGrid = (() => {
     temp:"Temperature_",rain:"Precipitation_rate_surface",cloud:"Total_cloud_cover_entire_atmosphere"};
   const root=location.protocol==="file:"?"http://127.0.0.1:8767":location.origin;
   const cache=new Map();
+  // Reuse validated single frames across page reloads, keyed by the entire NCSS query.
+  async function openStorage(){
+    try{if(location.protocol==="https:")return await caches.open("somyra-grids-v1");}
+    catch{/* Storage may be disabled in private browsing. */}
+    return null;
+  }
+  const disk=openStorage();
+  async function saveFrame(store,url,buffer){
+    await store.put(url,new Response(buffer,{headers:{"X-Saved":String(Date.now())}}));
+    const keys=await store.keys();
+    for(const key of keys.slice(0,Math.max(0,keys.length-28)))await store.delete(key);
+  }
   function timestamp(field){
     const m=/^hours? since (.+)$/i.exec(field?.meta.units||"");
     if(!m||!Number.isFinite(field.data[0]))throw Error("Missing model timestamp");
@@ -87,11 +99,31 @@ const NativeGrid = (() => {
     if(batch){
       args.delete("time");args.set("time_start",date);args.set("time_end",dates.at(-1));
     }
-    const download=fetch(endpoint+args,{priority:prefetch?"low":"high",signal:AbortSignal.timeout(35000)})
-      .then(async r=>{
-        if(!r.ok)throw Error("Grid service returned "+r.status);
-        return decode(await r.arrayBuffer());
-      });
+    async function downloadGrid(){
+      const store=!batch&&!bounds&&product.startsWith("gfs")?await disk:null;
+      if(store){
+        try{
+          const saved=await store.match(url);
+          const age=Date.now()-Number(saved?.headers.get("X-Saved"));
+          if(saved&&age>=0&&age<300000){
+            const data=extract(decode(await saved.arrayBuffer()),0);
+            const entry=cache.get(url);
+            if(entry)entry.at-=age;
+            return data;
+          }
+        }catch{/* Offline storage is optional. */}
+      }
+      const r=await fetch(endpoint+args,{priority:prefetch?"low":"high",signal:AbortSignal.timeout(35000)});
+      if(!r.ok)throw Error("Grid service returned "+r.status);
+      const buffer=await r.arrayBuffer(),nc=decode(buffer);
+      if(batch)return nc;
+      const data=extract(nc,0);
+      if(store&&buffer.byteLength<=5000000&&!/no-store/i.test(r.headers.get("cache-control")||"")){
+        saveFrame(store,url,buffer).catch(()=>{});
+      }
+      return data;
+    }
+    const download=downloadGrid();
     function extract(source,index){
       // Slice all time-dependent variables, including the run and validity clocks.
       const nc={...source};
@@ -161,7 +193,7 @@ const NativeGrid = (() => {
       return {init,frame,spacing:Math.abs(dyGrid),dxGrid,dyGrid,lat,lon,fields,reading,sample};
     }
     const tasks=urls.map((address,index)=>{
-      const task=download.then(nc=>extract(nc,index));
+      const task=batch?download.then(nc=>extract(nc,index)):download;
       const entry={at:Date.now(),task,batch};
       cache.set(address,entry);
       if(cache.size>18)cache.delete(cache.keys().next().value);

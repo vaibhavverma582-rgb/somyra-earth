@@ -127,6 +127,12 @@ function createAtlasView({ns,x,y,ocean,layers,series,sample,value},...args){
     level.onchange=rerun;
     const showNames=control("showNames");
     function syncMapSettings(){
+      if(projection!=="india"&&control("showStates").checked&&typeof worldStates==="undefined"){
+        loadPart("states").then(()=>world.draw()).catch(()=>{
+          control("showStates").checked=false;
+          control("inspect").textContent="State boundaries unavailable. Select again to retry.";
+        });
+      }
       labels.style.display=showNames.checked?"":"none";
       countryBorders.style.display=control("showCountries").checked?"":"none";
       stateBorders.style.display=control("showStates").checked?"":"none";
@@ -514,6 +520,38 @@ function createAtlasView({ns,x,y,ocean,layers,series,sample,value},...args){
       document.querySelector("#coverage").textContent=notice;
     }
     let fireView="";
+    // Only warm the active extent and frame. The normal loader shares pending requests.
+    let warmKey="";
+    function warmLayers(t){
+      const global=projection!=="india",frame=NativeGrid.valid(t,"gfs25");
+      const key=global+frame;
+      if(warmKey===key||!canWarm()||playing||dataset.value!=="gfs25"||level.value!=="surface")return;
+      warmKey=key;
+      const queue=["rain","cloud","humidity","dew","msl","cape","visibility","sst","snow","temp"].filter(k=>k!==state.k);
+      async function next(){
+        while(queue.length&&warmKey===key&&canWarm()&&!playing&&!control("play").closest(".mapcard").hidden){
+          if(global!==(projection!=="india")||NativeGrid.valid(state.t,"gfs25")!==frame)break;
+          await NativeGrid.load(queue.shift(),t,"surface","gfs25",global,1).catch(()=>{});
+        }
+        if(queue.length&&warmKey===key)warmKey="";
+      }
+      next();
+      if(!/3g/.test(navigator.connection?.effectiveType||"")){
+        next();
+        hintAsset(WorldAtlas.marbleUrl,"image");
+        if(state.k!=="fire")FireLayer.load(false,true).catch(()=>{});
+      }
+    }
+    for(const button of document.querySelectorAll("[data-key]")){
+      const warm=()=>{
+        if(!state||!canWarm())return;
+        const k=button.dataset.key;
+        if(k==="fire")FireLayer.load(false).catch(()=>{});
+        else if(!choice[k]||choice[k].startsWith("gfs"))NativeGrid.load(k,state.t,"surface",choice[k]||"gfs25",projection!=="india",1).catch(()=>{});
+      };
+      button.addEventListener("pointerenter",warm);
+      button.addEventListener("focus",warm);
+    }
     async function updateFires(city,t,force){
       if(!force&&state?.k==="fire"&&fireView===projection){
         state.city=city;state.keepView=!!clickedPoint;view();return;
@@ -602,6 +640,7 @@ function createAtlasView({ns,x,y,ocean,layers,series,sample,value},...args){
           control("gridMeta").textContent=source+(projection==="india"?" native model grid · ":" global display grid · " )+level.selectedOptions[0].text+" · initialized "+data.init.slice(0,16).replace("T"," ")+" UTC · "+(product==="hycom"?"hourly":"3-hour frames")+(k==="wind"?" · particle time ×14,400":"");
           raster();
           if(k!=="wind")loadWind().catch(()=>{});
+          warmLayers(t);
           if(!playing&&!retain&&!control("play").closest(".mapcard").hidden)bufferFrames(1);
         }catch(e){
           if(seq!==run)return;
