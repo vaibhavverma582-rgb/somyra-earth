@@ -56,14 +56,15 @@ function changeDay(day){
 }
 let lookupController=null;
 let locationWatch=null,manualLocation=false,locationEpoch=0,lastFix=null,fixTimer;
-let retryFixTimer,defaultForecastTimer;
+let locationPending=false,defaultForecastTimer;
+const globalView=()=>["observatory","cyclones"].includes(document.body.dataset.page);
 function startDefaultForecast(){
   clearTimeout(defaultForecastTimer);
   if(!generation&&!document.hidden&&!["observatory","cyclones"].includes(document.body.dataset.page))refresh();
 }
 function stopLocation(){
   clearTimeout(fixTimer);
-  clearTimeout(retryFixTimer);
+  locationPending=false;
   clearTimeout(defaultForecastTimer);
   ++locationEpoch;
   if(locationWatch!==null)navigator.geolocation.clearWatch(locationWatch);
@@ -82,7 +83,8 @@ function detectLocation(retry=false){
     dismissSearch();
     el("placeName").value="";
   }
-  if(locationWatch!==null||manualLocation||document.hidden)return;
+  if(locationWatch!==null||locationPending||manualLocation||document.hidden)return;
+  if(globalView()&&lastFix&&!retry)return;
   if(!navigator.geolocation){
     if(retry)el("placeStatus").textContent="Location unavailable on this device.";
     return;
@@ -94,7 +96,6 @@ function detectLocation(retry=false){
     const {latitude,longitude,accuracy}=coords;
     if(!Number.isFinite(latitude)||!Number.isFinite(longitude))return;
     received=true;
-    clearTimeout(retryFixTimer);
     clearTimeout(defaultForecastTimer);
     const now=Date.now();
     clearTimeout(fixTimer);
@@ -115,21 +116,39 @@ function detectLocation(retry=false){
   }
   function onError(error){
     if(epoch!==locationEpoch)return;
-    if(error.code===1){useManualLocation();startDefaultForecast();}
-    if(retry)el("placeStatus").textContent="Location unavailable. Check location permission or search for a place.";
+    if(error.code===1)useManualLocation();
+    if(!received){
+      showLocation();
+      startDefaultForecast();
+      el("placeStatus").textContent=error.code===1
+        ?"Location blocked. Allow location in browser settings or search for a place."
+        :"Location unavailable. Tap the location icon to retry.";
+    }
   }
-  // Accept a recent browser fix on reload while the watch acquires a fresh one.
-  locationWatch=navigator.geolocation.watchPosition(onFix,onError,
-    {maximumAge:retry?0:60000,timeout:20000,enableHighAccuracy:true});
-  retryFixTimer=setTimeout(()=>{
-    if(epoch===locationEpoch&&!received)navigator.geolocation.getCurrentPosition(
-      position=>{if(!received)onFix(position);},error=>{if(!received)onError(error);},
-      {maximumAge:0,timeout:10000,enableHighAccuracy:false});
-  },3000);
+  function watch(){
+    if(epoch!==locationEpoch||globalView()||document.hidden)return;
+    locationWatch=navigator.geolocation.watchPosition(onFix,onError,
+      {maximumAge:0,timeout:20000,enableHighAccuracy:true});
+  }
+  if(lastFix){watch();return;}
+  locationPending=true;
+  el("placeStatus").textContent="";
+  el("selectedCity").textContent=el("city").textContent="Locating…";
+  navigator.geolocation.getCurrentPosition(position=>{
+    if(epoch!==locationEpoch)return;
+    locationPending=false;
+    onFix(position);
+    watch();
+  },error=>{
+    if(epoch!==locationEpoch)return;
+    locationPending=false;
+    onError(error);
+    if(error.code!==1)watch();
+  },{maximumAge:0,timeout:10000,enableHighAccuracy:true});
 }
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden)stopLocation();
-  else if(!["observatory","cyclones"].includes(document.body.dataset.page))detectLocation();
+  else detectLocation();
 });
 function showLocation(){
   const short=city.shortName||city.name.split(/ · |,\s+/)[0].trim()||city.name;
@@ -146,7 +165,8 @@ function selectPlace(p,remember=true){
   if(remember&&!cities.includes(city))cities.push(city);
   if(remember){recent=[city,...recent.filter(c=>c.id!==city.id)].slice(0,6);save("recent",recent);}
   ++searchSeq;el("placeResults").replaceChildren();el("placeName").value="";el("placeStatus").textContent="";
-  refresh();
+  if(!remember&&globalView())showLocation();
+  else refresh();
 }
 function offlineLocation(lat,lon){
   const region=indiaRegionAt(lat,lon);
@@ -690,11 +710,13 @@ async function navigate(){
   document.dispatchEvent(new Event("atlas-route"));
   const forecastNeeded=overview||world||route==="research"||route==="comparison";
   const current=records.get(city.id);
-  if(forecastNeeded)detectLocation();else stopLocation();
-  if(forecastNeeded&&!generation&&!manualLocation&&navigator.geolocation){
+  if(!forecastNeeded&&locationWatch!==null)stopLocation();
+  detectLocation();
+  if(!generation&&locationPending){
     el("selectedCity").textContent=el("city").textContent="Locating…";
+    // An unanswered permission prompt can stay open indefinitely.
     clearTimeout(defaultForecastTimer);
-    defaultForecastTimer=setTimeout(startDefaultForecast,8000);
+    if(forecastNeeded)defaultForecastTimer=setTimeout(startDefaultForecast,8000);
   }else if(forecastNeeded&&(!current||Date.now()-current.started>=900000))refresh();
   else if(deferredForecast||overview||route==="comparison"||world)render();
   else if(!forecastNeeded)showLocation();
@@ -758,7 +780,7 @@ if([...pins,...recent].some(p=>!englishPlaceText(p.name)||!englishPlaceText(p.la
 navigate();
 function refreshVisibleForecast(){
   if(document.hidden||["observatory","cyclones"].includes(document.body.dataset.page))return;
-  if(!generation&&!manualLocation&&locationWatch!==null){
+  if(!generation&&locationPending){
     clearTimeout(defaultForecastTimer);
     defaultForecastTimer=setTimeout(startDefaultForecast,8000);
     return;
