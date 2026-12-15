@@ -213,14 +213,15 @@ const EarthDesk=(()=>{
   const utc=s=>Date.parse(/Z$/.test(s)?s:s+"Z");
   const number=s=>s?.trim()?Number(s):NaN;
   const stations=new Map();
+  let shakeSubset=false;
   let stationPoints=[];
   function stationStatus(){
     by("stationStatus").textContent=["gsn","am"].filter(k=>by(k+"Stations").checked).map(k=>
-      (k==="gsn"?"GSN":"Shake")+" · "+(stations.get(k)?.length??(stations.has(k)?"unavailable":"loading…"))).join(" · ");
+      (k==="gsn"?"GSN":shakeSubset?"Shake (EarthScope subset)":"Shake")+" · "+(stations.get(k)?.length??(stations.has(k)?"unavailable":"loading…"))).join(" · ");
   }
   for(const k of ["gsn","am"])by(k+"Stations").onchange=async()=>{
     redraw();
-    if(by(k+"Stations").checked&&!stations.get(k)){
+    if(by(k+"Stations").checked&&(!stations.get(k)||(k==="am"&&shakeSubset))){
       stations.delete(k);stationStatus();
       try{
         const r=await fetch("/api/seismic?source="+k,{signal:AbortSignal.timeout(30000)});
@@ -234,6 +235,7 @@ const EarthDesk=(()=>{
           rows.set(net+"."+sta,{lat,lon,name:net+"."+sta+" · "+site});
         }
         if(!rows.size)throw Error();
+        if(k==="am")shakeSubset=r.headers.get("X-Station-Coverage")==="earthscope-subset";
         stations.set(k,[...rows.values()]);
       }catch{stations.set(k,null);}
       redraw();
