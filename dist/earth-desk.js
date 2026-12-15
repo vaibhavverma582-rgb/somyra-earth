@@ -279,7 +279,8 @@ const EarthDesk=(()=>{
     const source=by("quakeSource").value;
     filtered=source?(source==="ncs"?recent:reports).filter(r=>r.source===source).map(r=>({...r,reports:[r]})).sort((a,b)=>b.time-a.time):events;
     if(selected)selected=filtered.find(e=>e.id===selected.id)||null;
-    const note=[warning,...(data?.notes||[]),generated?"Checked "+stamp(generated)+" UTC":""].filter(Boolean).join(" · ");
+    const checkedAt=generated?"Checked "+ist(generated).slice(0,16)+" IST · "+stamp(generated)+" UTC":"";
+    const note=[warning,...(data?.notes||[]),checkedAt].filter(Boolean).join(" · ");
     by("quakeStatus").textContent=(generated&&(!source||data.available.includes(source))?filtered.length+" events · ":"")+note;
     sortedEvents=filtered.slice().sort((a,b)=>a.mag-b.mag);
     summary();table();redraw();
