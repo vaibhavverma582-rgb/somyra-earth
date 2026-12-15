@@ -56,8 +56,15 @@ function changeDay(day){
 }
 let lookupController=null;
 let locationWatch=null,manualLocation=false,locationEpoch=0,lastFix=null,fixTimer;
+let retryFixTimer,defaultForecastTimer;
+function startDefaultForecast(){
+  clearTimeout(defaultForecastTimer);
+  if(!generation&&!document.hidden&&!["observatory","cyclones"].includes(document.body.dataset.page))refresh();
+}
 function stopLocation(){
   clearTimeout(fixTimer);
+  clearTimeout(retryFixTimer);
+  clearTimeout(defaultForecastTimer);
   ++locationEpoch;
   if(locationWatch!==null)navigator.geolocation.clearWatch(locationWatch);
   locationWatch=null;
@@ -65,6 +72,7 @@ function stopLocation(){
 function useManualLocation(){
   manualLocation=true;
   stopLocation();
+  if(!generation)defaultForecastTimer=setTimeout(startDefaultForecast,0);
 }
 function detectLocation(retry=false){
   if(retry){
@@ -80,12 +88,14 @@ function detectLocation(retry=false){
     return;
   }
   const epoch=++locationEpoch;
-  locationWatch=navigator.geolocation.watchPosition(async function onFix({coords}){
+  let received=false;
+  function onFix({coords}){
     if(epoch!==locationEpoch)return;
     const {latitude,longitude,accuracy}=coords;
-    try{await Promise.all([loadPart("search"),loadPart("geo")]);}
-    catch{return;}
-    if(epoch!==locationEpoch||el("placeName").value)return;
+    if(!Number.isFinite(latitude)||!Number.isFinite(longitude))return;
+    received=true;
+    clearTimeout(retryFixTimer);
+    clearTimeout(defaultForecastTimer);
     const now=Date.now();
     clearTimeout(fixTimer);
     if(lastFix){
@@ -102,11 +112,20 @@ function detectLocation(retry=false){
     }
     lastFix={latitude,longitude,accuracy,time:now};
     coordinates(latitude,longitude,true,accuracy);
-  },error=>{
+  }
+  function onError(error){
     if(epoch!==locationEpoch)return;
-    if(error.code===1)useManualLocation();
+    if(error.code===1){useManualLocation();startDefaultForecast();}
     if(retry)el("placeStatus").textContent="Location unavailable. Check location permission or search for a place.";
-  },{maximumAge:0,timeout:20000,enableHighAccuracy:true});
+  }
+  // Accept a recent browser fix on reload while the watch acquires a fresh one.
+  locationWatch=navigator.geolocation.watchPosition(onFix,onError,
+    {maximumAge:retry?0:60000,timeout:20000,enableHighAccuracy:true});
+  retryFixTimer=setTimeout(()=>{
+    if(epoch===locationEpoch&&!received)navigator.geolocation.getCurrentPosition(
+      position=>{if(!received)onFix(position);},error=>{if(!received)onError(error);},
+      {maximumAge:0,timeout:10000,enableHighAccuracy:false});
+  },3000);
 }
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden)stopLocation();
@@ -162,8 +181,7 @@ function coordinates(lat,lon,device=false,accuracy=Infinity){
   if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){el("placeStatus").textContent="Enter latitude between −90 and 90 and longitude between −180 and 180.";return;}
   lat=Number(lat.toFixed(4));lon=Number(lon.toFixed(4));
   const id="pin-"+lat+","+lon;
-  const {name:nearby,sea}=offlineLocation(lat,lon);
-  const name=device?"Current location":nearby;
+  const {name,sea}=device?{name:"Current location"}:offlineLocation(lat,lon);
   const existing=cities.find(c=>c.id===id);
   if(existing&&!existing.resolvedName)Object.assign(existing,{name,label:name});
   selectPlace({id,name,lat,lon},!device);
@@ -198,9 +216,9 @@ async function resolveArea(point,controller,device,accuracy){
       [area,props.district,locality,props.county&&!locality?props.county:null,props.state,props.country];
     const detail=parts.slice(0,-1).filter(englishPlaceText);
     if(!detail.length)return;
-    const region=indiaRegionAt(point.lat,point.lon);
+    const region=typeof indiaRegionAt==="function"?indiaRegionAt(point.lat,point.lon):null;
     if(region&&englishPlaceText(props.country)&&props.country!=="India")return;
-    const country=region?"India":englishPlaceText(props.country)?props.country:worldVectors.geometries.find(shape=>d3.geoContains(shape,[point.lon,point.lat]))?.name;
+    const country=region?"India":englishPlaceText(props.country)?props.country:device?null:worldVectors.geometries.find(shape=>d3.geoContains(shape,[point.lon,point.lat]))?.name;
     const name=[...new Set([...detail,country].filter(Boolean))].join(", ");
     if(!name)return;
     const shortName=device?(sector||deviceCity):(locality||detail[0]);
@@ -636,10 +654,14 @@ async function navigate(){
   document.dispatchEvent(new Event("atlas-route"));
   const forecastNeeded=overview||world||route==="research"||route==="comparison";
   const current=records.get(city.id);
-  if(forecastNeeded&&(!current||Date.now()-current.started>=900000))refresh();
+  if(forecastNeeded)detectLocation();else stopLocation();
+  if(forecastNeeded&&!generation&&!manualLocation&&navigator.geolocation){
+    el("selectedCity").textContent=el("city").textContent="Locating…";
+    clearTimeout(defaultForecastTimer);
+    defaultForecastTimer=setTimeout(startDefaultForecast,8000);
+  }else if(forecastNeeded&&(!current||Date.now()-current.started>=900000))refresh();
   else if(deferredForecast||overview||route==="comparison"||world)render();
   else if(!forecastNeeded)showLocation();
-  if(forecastNeeded)detectLocation();else stopLocation();
   const parts=world?["search","geo","shared","map"]:route==="cyclones"?["search","geo","shared","cyclones"]:
     route==="observatory"?["geo","shared"]:route==="research"?["geo","research"]:[];
   try{
@@ -699,6 +721,11 @@ if([...pins,...recent].some(p=>!englishPlaceText(p.name)||!englishPlaceText(p.la
 navigate();
 function refreshVisibleForecast(){
   if(document.hidden||["observatory","cyclones"].includes(document.body.dataset.page))return;
+  if(!generation&&!manualLocation&&locationWatch!==null){
+    clearTimeout(defaultForecastTimer);
+    defaultForecastTimer=setTimeout(startDefaultForecast,8000);
+    return;
+  }
   const current=records.get(city.id);
   if(current?.pending?.size||Date.now()-current?.started<900000)return;
   if(!mapPanel.hidden)updateMap(true);
