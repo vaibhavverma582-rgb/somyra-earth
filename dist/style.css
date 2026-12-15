@@ -253,6 +253,8 @@ html[data-theme=dark] #quality{background:var(--surface);color:var(--ink)}
 @media(max-width:620px){#research .lab-intro,#research .lab-chart{padding:16px}.lab-pair{gap:14px;margin:14px 0}.lab-chart canvas{height:275px}}
 #research .lab-tools-card{background:transparent;border:none;overflow:visible}
 #research{--chart-height:560px}
+#heatTrend,#labHourly canvas,#labDaily canvas,
+#research :is(.lab-plot,.seis-plot),#research :is(.lab-plot,.seis-plot) *{touch-action:pan-y}
 #research :is(.lab-chart,.lab-figure){box-sizing:border-box;min-height:var(--chart-height);display:flex;flex-direction:column}
 #research .lab-chart canvas{flex:1 1 0;min-height:0}
 #scienceHost{padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}

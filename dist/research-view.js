@@ -271,7 +271,7 @@ const ResearchView=(()=>{
         const plot=document.createElement("div");plot.className="lab-plot";if(q(".lab-plot")?.data)engine.purge(q(".lab-plot"));display.replaceChildren(plot);
         await schedulePlot(()=>{
           if(seq!==version||host.closest("[hidden]"))return;
-          return engine.newPlot(plot,data,layout,{responsive:true,displaylogo:false,modeBarButtonsToRemove:["lasso2d","select2d"]});
+          return engine.newPlot(plot,data,layout,AtlasScience.chartConfig(layout,{responsive:true,displaylogo:false,modeBarButtonsToRemove:["lasso2d","select2d"]}));
         });if(seq!==version)return;
         updated=Date.now();current={key,result,meta,plot,layout,data};showMeta(result,meta,false);actions.hidden=false;png.disabled=false;
         for(const [name,value] of Object.entries(result.summary||{})){if(!Number.isFinite(value))continue;const s=document.createElement("span");
@@ -300,7 +300,7 @@ const ResearchView=(()=>{
     q(".lab-tools").onchange=schedule;
         q(".refresh").onclick=()=>draw(true,true);
     q(".full").onclick=async()=>{try{if(document.fullscreenElement===host)await document.exitFullscreen();else await host.requestFullscreen();}catch{status.textContent+=" · Fullscreen unavailable."; }};
-    q(".reset").onclick=()=>{if(current)window.Plotly.react(current.plot,current.data,structuredClone(current.layout),{responsive:true,displaylogo:false}).then(()=>window.Plotly.relayout(current.plot,{"xaxis.autorange":true,...(current.result.layout.yaxis?.range?{"yaxis.range":current.result.layout.yaxis.range}:{"yaxis.autorange":true})}));};
+    q(".reset").onclick=()=>{if(current)window.Plotly.react(current.plot,current.data,structuredClone(current.layout),AtlasScience.chartConfig(current.layout,{responsive:true,displaylogo:false})).then(()=>window.Plotly.relayout(current.plot,{"xaxis.autorange":true,...(current.result.layout.yaxis?.range?{"yaxis.range":current.result.layout.yaxis.range}:{"yaxis.autorange":true})}));};
     png.onclick=actions.onclick=async e=>{
       const ext=e.target.dataset.export;if(!ext||!current)return;
       const {meta,result,plot}=current,name=safeName(meta.graph+"-"+meta.location);

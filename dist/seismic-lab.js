@@ -173,10 +173,11 @@ const SeismicLab=(()=>{
         }
         else trace.marker={color:colors[i],size:i===2?8:5,opacity:i===2 ? .67 : .9};
         if(trace.mode==="lines+markers")trace.line={color:colors[i],width:2};
-        await engine.react(plot,i===5?trace:[trace],{autosize:true,margin:{t:i===5?90:14,r:18,b:48,l:54},
+        const layout={autosize:true,margin:{t:i===5?90:14,r:18,b:48,l:54},
           paper_bgcolor:color("--surface"),plot_bgcolor:color("--surface"),font:{color:color("--ink"),family:"system-ui"},
           ...(i===5?{barmode:"group",hovermode:"x unified"}:{}),
-          xaxis,yaxis,showlegend:i===5,legend:{orientation:"h",y:1.03,yanchor:"bottom",font:{size:10}},bargap:.12},{responsive:true,displaylogo:false,displayModeBar:false});
+          xaxis,yaxis,showlegend:i===5,legend:{orientation:"h",y:1.03,yanchor:"bottom",font:{size:10}},bargap:.12};
+        await engine.react(plot,i===5?trace:[trace],layout,AtlasScience.chartConfig(layout,{responsive:true,displaylogo:false,displayModeBar:false}));
         if(token!==revision)return;
         button.disabled=false;
         button.onclick=()=>engine.downloadImage(plot,{format:"png",scale:2,filename:"Somyra-"+titles[i]+"-"+windowName+"-M"+cutoff});

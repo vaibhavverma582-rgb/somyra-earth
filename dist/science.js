@@ -364,6 +364,20 @@ const AtlasScience=(()=>{
     requireData(times.length&&grid.some(r=>ids.some(i=>finite(r.hourly.temperature_2m[i]))),"No temperatures in this transect window.");
     return {traces:[{type:"heatmap",x:times,y:grid.map(r=>r.latitude),z:grid.map(r=>ids.map(i=>r.hourly.temperature_2m[i])),colorscale:"Viridis",colorbar:{title:{text:"°C"}}}],layout:{xaxis:{title:{text:"Valid time (IST)"}},yaxis:{title:{text:"Latitude (°)"}}},note:"NOAA GFS via Open-Meteo · "+times[0]+" – "+times.at(-1)+" IST · "+o.step+" h samples · 2 m temperature · north–south transect at "+city.lon.toFixed(2)+"° longitude · "+(o.extent==="global"?"10° global spacing.":"2° regional spacing.")};
   }
+  // Keep native vertical page scrolling, but never start a Plotly drag on touch.
+  document.getElementById("research").addEventListener("touchstart",event=>{
+    if(!event.target.closest(".lab-plot,.seis-plot"))return;
+    if(event.touches.length>1&&event.cancelable)event.preventDefault();
+    event.stopPropagation();
+  },{capture:true,passive:false});
+  function chartConfig(layout,config){
+    if(!matchMedia("(pointer: coarse)").matches)return config;
+    layout.dragmode=false;
+    for(const key of Object.keys(layout)){
+      if(/^[xy]axis[0-9]*$/.test(key))layout[key]={...layout[key],fixedrange:true};
+    }
+    return {...config,displayModeBar:false,scrollZoom:false,doubleClick:false};
+  }
   let library;
   function plotting(){
     if(window.Plotly)return Promise.resolve(window.Plotly);
@@ -374,5 +388,5 @@ const AtlasScience=(()=>{
     return library;
   }
   function mount(host){return ResearchView.mount(host,{groups,graph,readPairs,readIgra,plotting,json,setSignal:s=>{activeSignal=s;},checked:s=>checks.get(s),clear:()=>cache.clear()});}
-  return {mount,plotting};
+  return {mount,plotting,chartConfig};
 })();
