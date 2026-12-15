@@ -313,6 +313,9 @@ html[data-theme=light] #cyclone :is(.cy-info dt,.cy-info small,.cy-info [data-no
 [data-theme=dark] .quake-summary article:nth-child(2) b{color:#ffac42}
 #seismic .quake-summary small,#seismic .quake-credit{font-size:13px;color:var(--secondary)}
 .quake-tools,#quakeRange,#quakeLegend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+:is(#observatory,#seismicLab) select:focus{outline:none;border-color:var(--edge)}
+:is(#observatory,#seismicLab) select:focus-visible{border-color:var(--accent)}
+@media(forced-colors:active){:is(#observatory,#seismicLab) select:focus-visible{outline:2px solid Highlight}}
 #quakeRange{gap:4px}
 #seismic #quakeRange button{border:none;border-radius:22px;padding:8px 16px;color:var(--secondary);font-weight:600}
 #seismic #quakeRange button[aria-pressed=true]{background:var(--active);color:var(--accent)}
