@@ -43,7 +43,8 @@ const SeismicLab=(()=>{
           if(r.source===key&&ok&&r.time>=start&&r.time<=until)y[Math.min(y.length-1,Math.floor((r.time-start)/step))]++;
         }
         if(ok)series.name+=" ("+y.reduce((a,b)=>a+b,0)+")";
-        return {...series,x:times,y,hovertemplate:"%{x|%d %b %H:%M} UTC · %{y} reports<extra>"+name+"</extra>"};
+        return {name:series.name,type:"bar",marker:{color},x:times,y,
+          hovertemplate:name+" · %{y} reports<extra></extra>"};
       }
       const rows=matches.map(e=>e.reports.find(r=>r.source===key));
       if(ok&&!rows.some(Boolean))series.name+=" (no matches)";
@@ -197,6 +198,7 @@ const SeismicLab=(()=>{
         if(trace.mode==="lines+markers")trace.line={color:colors[i],width:2};
         await engine.react(plot,i===5?trace:[trace],{autosize:true,margin:{t:i===5?90:14,r:18,b:48,l:54},
           paper_bgcolor:color("--surface"),plot_bgcolor:color("--surface"),font:{color:color("--ink"),family:"system-ui"},
+          ...(i===5&&mode.value==="counts"?{barmode:"group",hovermode:"x unified"}:{}),
           xaxis,yaxis,showlegend:i===5,legend:{orientation:"h",y:1.03,yanchor:"bottom",font:{size:10}},bargap:.12},{responsive:true,displaylogo:false,displayModeBar:false});
         if(token!==revision)return;
         button.disabled=false;
