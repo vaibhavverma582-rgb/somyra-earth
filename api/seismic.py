@@ -10,6 +10,7 @@ HOSTS = {
     "emsc": "www.seismicportal.eu",
     "shake": "quakelink.raspberryshake.org",
     "ovpf": "ws.ipgp.fr",
+    "geonet": "service.geonet.org.nz",
     "gsn": "service.earthscope.org",
     "am": "data.raspberryshake.org",
 }

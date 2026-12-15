@@ -26,7 +26,7 @@ const SeismicLab=(()=>{
   cards[5].plot.before(mode);
   container.prepend(cards[5].plot.parentElement);
   mode.onchange=()=>draw();
-  const names={emsc:"EMSC",shake:"Raspberry Shake",ovpf:"OVPF-IPGP",usgs:"USGS",ncs:"India NCS"};
+  const names={emsc:"EMSC",shake:"Raspberry Shake",ovpf:"OVPF-IPGP",usgs:"USGS",ncs:"India NCS",geonet:"GeoNet NZ"};
   function comparison(events,available,colors,windowName,until){
     const matches=events.filter(e=>e.reports.length>1).slice(0,30).reverse();
     const hours={day:24,week:168,month:720}[windowName],interval={day:1,week:6,month:24}[windowName];
@@ -35,8 +35,8 @@ const SeismicLab=(()=>{
     const traces=Object.keys(names).map((key,i)=>{
       const name=names[key],color=colors[i],ok=available.includes(key);
       const series={name:ok?name:name+" (pending or unavailable)",type:"scatter",mode:"lines+markers",
-        line:{color,width:2,dash:["solid","dash","dot","dashdot","longdash"][i]},
-        marker:{color,size:8,symbol:["circle-open","diamond","square","triangle-up","cross"][i]}};
+        line:{color,width:2,dash:["solid","dash","dot","dashdot","longdash","longdashdot"][i]},
+        marker:{color,size:8,symbol:"circle"}};
       if(mode.value==="counts"){
         const y=times.map(()=>ok?0:null);
         for(const e of events)for(const r of e.reports){
@@ -51,7 +51,7 @@ const SeismicLab=(()=>{
         text:rows.map(r=>r?r.place+" · "+new Date(r.time).toISOString().slice(0,19)+" UTC<br>"+(r.author||name)+" · "+(r.scale||"M"):""),
         hovertemplate:"%{text} %{y:.2f}<extra>"+name+"</extra>"};
     });
-    const coverage=" India NCS covers recent Indian reports only. OVPF-IPGP covers Réunion. Catalogues may share origins.";
+    const coverage=" India NCS covers recent Indian reports only. OVPF-IPGP covers Réunion. GeoNet covers New Zealand and its region. Catalogues may share origins.";
     if(mode.value==="counts")return [traces,"Interval start (UTC)","Reports","Reports per "+interval+"-hour interval at the selected magnitude threshold. Legend totals are before matching. Zero means no matching reports returned."+coverage];
     return [matches.length?traces:null,"Matched event · oldest to newest","Reported magnitude","Latest 30 matches within 30 s and 40 km. Gaps indicate missing reports. Magnitude scales may differ."+coverage];
   }
@@ -154,7 +154,7 @@ const SeismicLab=(()=>{
     const [events,windowName,cutoff,generated,message,available]=latest;
     const dark=document.documentElement.dataset.theme==="dark",style=getComputedStyle(container);
     const color=name=>style.getPropertyValue(name).trim();
-    const colors=dark?["#3abdf2","#42d5bc","#ffb358","#78a7ff","#fd8298"]:["#0979b3","#008171","#bc5b00","#325ac4","#bf3657"];
+    const colors=dark?["#3abdf2","#42d5bc","#ffb358","#78a7ff","#fd8298","#cb99ff"]:["#0979b3","#008171","#bc5b00","#325ac4","#bf3657","#8341ac"];
 
     for(const {plot,button,note} of cards){
       button.disabled=true;note.textContent="";
