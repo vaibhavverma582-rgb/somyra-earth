@@ -215,37 +215,42 @@ const EarthDesk=(()=>{
   const stations=new Map();
   let shakeSubset=false;
   let stationPoints=[];
+  const stationExpiry=new Map(),stationLoading=new Set();
   function stationStatus(){
-    by("stationStatus").textContent=["gsn","am"].filter(k=>by(k+"Stations").checked).map(k=>
-      (k==="gsn"?"GSN":shakeSubset?"Shake (EarthScope subset)":"Shake")+" · "+(stations.get(k)?.length??(stations.has(k)?"unavailable":"loading…"))).join(" · ");
+    const count=k=>stations.get(k)?.length??(stationLoading.has(k)?"loading…":"unavailable");
+    by("stationStatus").textContent="▲ GSN · EarthScope (IRIS) ("+count("gsn")+")   ·   ◆ Raspberry Shake ("+count("am")+(shakeSubset?", EarthScope subset":"")+")";
   }
-  for(const k of ["gsn","am"])by(k+"Stations").onchange=async()=>{
-    redraw();
-    if(by(k+"Stations").checked&&(!stations.get(k)||(k==="am"&&shakeSubset))){
-      stations.delete(k);stationStatus();
-      try{
-        const r=await fetch("/api/seismic?source="+k,{signal:AbortSignal.timeout(30000)});
-        if(!r.ok)throw Error();
-        const rows=new Map();
-        for(const line of (await r.text()).split(/\r?\n/)){
-          if(!line||line.startsWith("#"))continue;
-          const [net,sta,y,x,,site,start,end]=line.split("|"),lat=number(y),lon=number(x);
-          if(utc(start)>Date.now()||utc(end)<Date.now())continue;
-          if(!(Math.abs(lat)<=90&&Math.abs(lon)<=180))continue;
-          rows.set(net+"."+sta,{lat,lon,name:net+"."+sta+" · "+site});
-        }
-        if(!rows.size)throw Error();
-        if(k==="am")shakeSubset=r.headers.get("X-Station-Coverage")==="earthscope-subset";
-        stations.set(k,[...rows.values()]);
-      }catch{stations.set(k,null);}
-      redraw();
+  async function loadStations(k){
+    if(stationLoading.has(k)||stationExpiry.get(k)>Date.now())return;
+    stationLoading.add(k);
+    try{
+      const r=await fetch("/api/seismic?source="+k,{signal:AbortSignal.timeout(30000)});
+      if(!r.ok)throw Error();
+      const rows=new Map();
+      for(const line of (await r.text()).split(/\r?\n/)){
+        if(!line||line.startsWith("#"))continue;
+        const [net,sta,y,x,,site,start,end]=line.split("|"),lat=number(y),lon=number(x);
+        if(utc(start)>Date.now()||utc(end)<Date.now())continue;
+        if(!(Math.abs(lat)<=90&&Math.abs(lon)<=180))continue;
+        rows.set(net+"."+sta,{lat,lon,name:net+"."+sta+" · "+site});
+      }
+      if(!rows.size)throw Error();
+      if(k==="am")shakeSubset=r.headers.get("X-Station-Coverage")==="earthscope-subset";
+      stations.set(k,[...rows.values()]);
+      stationExpiry.set(k,Date.now()+(k==="am"&&shakeSubset?180000:3600000));
+    }catch{
+      stations.delete(k);
+      if(k==="am")shakeSubset=false;
+      stationExpiry.set(k,Date.now()+60000);
+    }finally{
+      stationLoading.delete(k);
+      stationStatus();
+      if(!hazards.hidden)redraw();
     }
-    stationStatus();
-  };
+  }
   function drawStations(x,y,w,h){
     stationPoints=[];
     for(const k of ["gsn","am"]){
-      if(!by(k+"Stations").checked)continue;
       ctx.fillStyle=k==="gsn"?"#2343a1":"#8037a6";
       ctx.strokeStyle="#fff";ctx.lineWidth=.8;
       for(const s of stations.get(k)||[]){
@@ -338,7 +343,9 @@ const EarthDesk=(()=>{
   async function earthquakes(force=false){
     if(hazards.hidden&&by("research").hidden)return;
     if(!hazards.hidden&&typeof worldCoast==="undefined")return;
-    if(!hazards.hidden)redraw();
+    if(!hazards.hidden){
+      loadStations("gsn");loadStations("am");stationStatus();redraw();
+    }
     if(!hazards.hidden&&plates===undefined){
       plates=null;
       fetch("plate-boundaries.json").then(r=>r.json()).then(d=>{plates=d;base=null;redraw();})
