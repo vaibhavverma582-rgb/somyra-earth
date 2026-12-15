@@ -107,13 +107,14 @@ const LabOverview=(()=>{
     const lines=["latitude,longitude,interval,timezone,time_local,temp_c,dew_point_c,precipitation_mm,high_c,low_c,rain_mm"];
     // Both series use the forecast location's calendar dates, including across midnight.
     const [hourly,daily]=charts;
-    const byDate=new Map(daily.rows.map(([date,...values])=>[date,values]));
+    const byDate=new Map(daily.rows.map(([date,high,low,rain])=>[date,[high,low,rain]]));
     for(const [time,temp,dew,precip] of hourly.rows){
       const [high,low,rain]=byDate.get(time.slice(0,10))||[];
       lines.push([location.lat,location.lon,"hourly",zone,time,temp,dew,precip,high,low,rain].join(","));
     }
-    for(const [date,high,low,rain] of daily.rows){
-      lines.push([location.lat,location.lon,"daily",zone,date,null,null,null,high,low,rain].join(","));
+    for(const [date,high,low,rain,tempMean,dewMean,precipTotal] of daily.rows){
+      // Compact ISO dates fit Excel's default column without auto-formatting.
+      lines.push([location.lat,location.lon,"daily",zone,date.replaceAll("-",""),tempMean,dewMean,precipTotal,high,low,rain].join(","));
     }
     const url=URL.createObjectURL(new Blob([lines.join("\r\n")],{type:"text/csv"}));download(url,"forecast.csv");
     setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -139,9 +140,25 @@ const LabOverview=(()=>{
         const start=parts.year+"-"+parts.month+"-"+parts.day+"T"+parts.hour+":00";
         zone=timezone;heading();
         const rows=h.time.map((t,i)=>[t,h.temperature_2m[i],h.dew_point_2m[i],h.precipitation[i]]).filter(r=>r[0]>=start).slice(0,48);
-        const days=d.time.map((t,i)=>[t,d.temperature_2m_max[i],d.temperature_2m_min[i],d.rain_sum[i]]);
+        // Use the complete local forecast days, not just the rolling 48-hour chart.
+        const hoursByDate=new Map();
+        h.time.forEach((stamp,i)=>{
+          const date=stamp.slice(0,10);
+          if(!hoursByDate.has(date))hoursByDate.set(date,[]);
+          hoursByDate.get(date).push(i);
+        });
+        function aggregate(indices,series,mean=false){
+          if(!indices?.length||!indices.every(i=>finite(series[i])))return null;
+          const sum=indices.reduce((total,i)=>total+series[i],0);
+          return Number((mean?sum/indices.length:sum).toFixed(2));
+        }
+        const days=d.time.map((t,i)=>{
+          const hours=hoursByDate.get(t);
+          return [t,d.temperature_2m_max[i],d.temperature_2m_min[i],d.rain_sum[i],
+            aggregate(hours,h.temperature_2m,true),aggregate(hours,h.dew_point_2m,true),aggregate(hours,h.precipitation)];
+        });
         for(const [i,values] of [rows,days].entries()){
-          if(!values.some(row=>row.slice(1).some(finite))){charts[i].set([],"Forecast unavailable for this location.");continue;}
+          if(!values.some(row=>row.slice(1,4).some(finite))){charts[i].set([],"Forecast unavailable for this location.");continue;}
           charts[i].set(values,values[0][0].replace("T"," ")+" – "+values.at(-1)[0].replace("T"," ")+" · "+zone);
         }
       }).catch(()=>{
