@@ -16,6 +16,47 @@ const Overview=(()=>{
     item.prepend(icon);
     return item;
   }
+  let lunarCache;
+  function lunarItems(city,time,clock){
+    const date=time.slice(0,10),key=[city.lat,city.lon,date].join("/");
+    const labels=["Moonrise","Moonset","Moon phase"];
+    if(!window.Astronomy)return labels.map(label=>pair(label,"—"));
+    const A=window.Astronomy;
+    if(lunarCache?.key!==key){
+      const observer=new A.Observer(city.lat,city.lon,0);
+      const start=new Date(date+"T00:00:00+05:30");
+      function crossing(direction){
+        const event=A.SearchRiseSet(A.Body.Moon,observer,direction,start,1);
+        if(!event||event.date-start>=86400000)return "—";
+        const minute=Math.min(1439,Math.round((event.date-start)/60000));
+        return clock(new Date(Date.parse(date+"T00:00Z")+minute*60000).toISOString());
+      }
+      lunarCache={key,rise:crossing(1),set:crossing(-1)};
+    }
+    const instant=new Date(time+":00+05:30");
+    const angle=A.MoonPhase(instant),lit=A.Illumination(A.Body.Moon,instant).phase_fraction;
+    const phase=["New moon","Waxing crescent","First quarter","Waxing gibbous","Full moon","Waning gibbous","Last quarter","Waning crescent"][Math.round(angle/45)%8];
+    const values=[lunarCache.rise,lunarCache.set,Math.round(lit*100)+"%"];
+    return labels.map((label,i)=>{
+      const item=pair(label,values[i]);
+      const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+      svg.setAttribute("viewBox","0 0 32 32");
+      svg.setAttribute("aria-hidden","true");
+      if(i<2){
+        svg.innerHTML='<path d="M2 28h28M14 4A11 11 0 1 0 24 20 12 12 0 0 1 14 4Z"/>'+
+          (i===0?'<path d="M25 14V4m-4 4 4-4 4 4"/>':'<path d="M25 4v10m-4-4 4 4 4-4"/>');
+        item.title=label+" · IST"+(values[i]==="—"?" · No event this day":"");
+      }else{
+        const radius=Math.abs(1-2*lit)*12;
+        svg.innerHTML='<circle cx="16" cy="16" r="12" fill="#172644"/>'+
+          '<path fill="currentColor" stroke="none" transform="translate(16 16) scale('+(angle<180?1:-1)+' 1)" d="M0 -12A12 12 0 0 1 0 12A'+radius+' 12 0 0 '+(lit>.5?1:0)+' 0 -12Z"/>';
+        item.title=phase+" · "+values[i]+" illuminated";
+        item.setAttribute("aria-label",item.title);
+      }
+      item.prepend(svg);
+      return item;
+    });
+  }
   function pair(label,value){
     const box=document.createElement("div"), title=document.createElement("span"), num=document.createElement("b");
     title.textContent=label;num.textContent=value;
@@ -58,7 +99,8 @@ const Overview=(()=>{
     const duration=daily?.daylight_duration?.[k],minutes=valid(duration)?Math.round(duration/60):NaN;
     const sunTime=stamp=>stamp?clock(stamp):"—";
     get("solar").replaceChildren(solarItem("Sunrise",sunTime(daily?.sunrise?.[k]),"rise"),solarItem("Sunset",sunTime(daily?.sunset?.[k]),"set"),
-      solarItem("Daylight",valid(minutes)?Math.floor(minutes/60)+" h "+minutes%60+" m":"—","clock"));
+      solarItem("Daylight",valid(minutes)?Math.floor(minutes/60)+" h "+minutes%60+" m":"—","clock"),
+      ...lunarItems(city,time,clock));
   }
 
   // Keep the plot aligned with the hours currently in view, including after resize.

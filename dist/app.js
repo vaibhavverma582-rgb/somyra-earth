@@ -1,7 +1,8 @@
 "use strict";
 const el=id=>document.getElementById(id);
 const cities=AtlasData.cities;
-const istNow=()=>new Date(Date.now()+19800000).toISOString().slice(0,13)+":00";
+const istMinute=()=>new Date(Date.now()+19800000).toISOString().slice(0,16);
+const istNow=()=>istMinute().slice(0,13)+":00";
 const dayOffset=(day,n)=>new Date(Date.parse(day+"T12:00Z")+n*86400000).toISOString().slice(0,10);
 const dateFormat=new Intl.DateTimeFormat("en-IN",{weekday:"short",day:"numeric",month:"short",timeZone:"Asia/Kolkata"});
 const labelDate=day=>day===istNow().slice(0,10)?"Today":dateFormat.format(new Date(day+"T12:00Z"));
@@ -11,19 +12,7 @@ function format(v,u){
   if(!Number.isFinite(v))return "Unavailable";
   return Number(v.toFixed(1))+" "+u;
 }
-function conditionIcon(code,t){
-  const night=+t.slice(11,13)<6||+t.slice(11,13)>=19;
-  const icon=document.createElement("span");
-  icon.className="sky-icon";
-  icon.setAttribute("role","img");
-  icon.setAttribute("aria-label",weather(code,night)[1]);
-  if(!Number.isFinite(code))return icon;
-  const type=code<2?(night?"moon":"sun"):code===2?"partly":code===3?"cloud":code<=48?"fog":code>=95?"storm":code>=71&&code<=77||code===85||code===86?"snow":"rain";
-  icon.classList.add(type);
-  for(const part of ["disc","puff","drops"]){const node=document.createElement("i");node.className=part;icon.append(node);}
-  return icon;
-}
-const variables="temperature_2m,apparent_temperature,uv_index,weather_code,precipitation,rain,showers,precipitation_probability,wind_speed_10m,wind_direction_10m,cloud_cover,relative_humidity_2m,dew_point_2m,pressure_msl,cape,snow_depth,visibility";
+const variables="temperature_2m,apparent_temperature,uv_index,weather_code,is_day,precipitation,rain,showers,precipitation_probability,wind_speed_10m,wind_direction_10m,cloud_cover,relative_humidity_2m,dew_point_2m,pressure_msl,cape,snow_depth,visibility";
 const records=new Map();
 let city=cities[0],time=istNow(),layer="temp",generation=0,searchSeq=0,marineSeq=0;
 let searchTimer,searchController;
@@ -35,18 +24,22 @@ function save(key,items){try{localStorage.setItem("mausam."+key,JSON.stringify(i
 function button(label,action){
   const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=action;return b;
 }
-function weather(code,night=false){
-  if(!Number.isFinite(code))return ["","Condition unavailable"];
-  if(code<=1)return [night?"☾":"☀",code===0?"Clear":"Mostly clear"];
-  if(code<=3)return ["☁",code===2?"Partly cloudy":"Overcast"];
-  if(code<=48)return ["≋","Fog"];
-  if(code<=57)return ["☂","Drizzle"];
-  if(code<=67)return ["☂","Rain"];
-  if(code<=77||code===85||code===86)return ["❄","Snow"];
-  if(code<=82)return ["☂","Showers"];
-  return ["ϟ","Thunderstorm"];
+function conditionAt(h,t){
+  const now=t===istNow(),daily=h?.daily,i=daily?.time?.indexOf(t.slice(0,10));
+  const rise=daily?.sunrise?.[i],set=daily?.sunset?.[i];
+  // All timestamps use the same IST clock. Sunrise can occur within the "Now" hour.
+  const at=now?istMinute():t;
+  const flag=read(h,"is_day",t);
+  const night=rise&&set&&rise<set?(at<rise||at>=set):flag===0;
+  return Sky.condition(read(h,"weather_code",t),night);
 }
-function read(h,k,t=time){return AtlasMap.value(h,t,k);}
+function read(h,k,t=time){
+  if(h?.current?.time?.slice(0,13)===t.slice(0,13)&&t===istNow()){
+    const value=AtlasMap.currentValue(h,k);
+    if(Number.isFinite(value))return value;
+  }
+  return AtlasMap.value(h,t,k);
+}
 function dateOptions(){
   const today=istNow().slice(0,10);
   return Array.from({length:7},(_,i)=>dayOffset(today,i));
@@ -168,16 +161,20 @@ function selectPlace(p,remember=true){
   if(!remember&&globalView())showLocation();
   else refresh();
 }
-function offlineLocation(lat,lon){
-  const region=indiaRegionAt(lat,lon);
-  const country=region?"India":worldVectors.geometries.find(shape=>d3.geoContains(shape,[lon,lat]))?.name;
+function nearbyPlace(lat,lon){
   let locality="",best=.12;
   function consider(name,y,x){
     const distance=Math.hypot(y-lat,(((x-lon+540)%360)-180)*Math.cos(lat*Math.PI/180));
     if(distance<best){locality=name;best=distance;}
   }
-  for(const [,name,y,x] of window.indiaPlaces)consider(name,y,x);
-  for(const [name,y,x] of worldCities)consider(name,y,x);
+  for(const [,name,y,x] of window.indiaPlaces||[])consider(name,y,x);
+  if(typeof worldCities!=="undefined")for(const [name,y,x] of worldCities)consider(name,y,x);
+  return {locality,best};
+}
+function offlineLocation(lat,lon){
+  const region=indiaRegionAt(lat,lon);
+  const country=region?"India":worldVectors.geometries.find(shape=>d3.geoContains(shape,[lon,lat]))?.name;
+  const {locality,best}=nearbyPlace(lat,lon);
   if(!country&&locality&&best<.055)return {name:"Near "+locality};
   if(!country){
     const sea=marineAreas.find(([,shape])=>(d3.geoArea(shape)>2*Math.PI?!d3.geoContains(shape,[lon,lat]):d3.geoContains(shape,[lon,lat])))?.[0]||"Open ocean";
@@ -201,15 +198,26 @@ function coordinates(lat,lon,device=false,accuracy=Infinity){
   if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){el("placeStatus").textContent="Enter latitude between −90 and 90 and longitude between −180 and 180.";return;}
   lat=Number(lat.toFixed(4));lon=Number(lon.toFixed(4));
   const id="pin-"+lat+","+lon;
-  const {name,sea}=device?{name:"Current location"}:offlineLocation(lat,lon);
+  const {name,sea}=device?{name:"Locating…"}:offlineLocation(lat,lon);
   const existing=cities.find(c=>c.id===id);
-  if(existing&&!existing.resolvedName)Object.assign(existing,{name,label:name});
+  if(!device&&existing&&!existing.resolvedName)Object.assign(existing,{name,label:name});
   selectPlace({id,name,lat,lon},!device);
   const point=city;
   if(!device&&(point.resolvedName||sea&&AtlasMap.ocean(lat,lon)))return;
   const controller=new AbortController();
   lookupController=controller;
+  if(device)showNearbyPlace(point);
   resolveArea(point,controller,device,accuracy);
+}
+async function showNearbyPlace(point){
+  // The search lists are small and independent of the map geometry bundle.
+  try{await loadPart("search");}catch{/* Use whichever lists loaded. */}
+  if(city!==point||point.resolvedName)return;
+  const {locality}=nearbyPlace(point.lat,point.lon);
+  point.name=locality||point.lat.toFixed(2)+"°, "+point.lon.toFixed(2)+"°";
+  point.shortName=point.name;
+  if(globalView())showLocation();
+  else render();
 }
 async function resolveArea(point,controller,device,accuracy){
   const timeout=setTimeout(()=>controller.abort(),8000);
@@ -232,7 +240,8 @@ async function resolveArea(point,controller,device,accuracy){
       .filter(Boolean).map(number=>"Sector "+number.toUpperCase())[0];
     const deviceCity=[props.city,props.town,props.village,
       ["city","town","village"].includes(props.osm_value)?place:null].find(englishPlaceText);
-    const parts=device?[sector,deviceCity,props.state,props.country]:
+    const deviceArea=[sector,area,props.hamlet,props.quarter,props.district,props.county].find(englishPlaceText);
+    const parts=device?[sector||(!deviceCity&&deviceArea),deviceCity,props.state,props.country]:
       [area,props.district,locality,props.county&&!locality?props.county:null,props.state,props.country];
     const detail=parts.slice(0,-1).filter(englishPlaceText);
     if(!detail.length)return;
@@ -241,7 +250,7 @@ async function resolveArea(point,controller,device,accuracy){
     const country=region?"India":englishPlaceText(props.country)?props.country:device?null:worldVectors.geometries.find(shape=>d3.geoContains(shape,[point.lon,point.lat]))?.name;
     const name=[...new Set([...detail,country].filter(Boolean))].join(", ");
     if(!name)return;
-    const shortName=device?(sector||deviceCity):(locality||detail[0]);
+    const shortName=device?(deviceCity||deviceArea):(locality||detail[0]);
     if(!shortName)return;
     point.name=name;point.label=name;point.shortName=shortName;point.resolvedName=true;
     if(!device)for(const [key,items] of [["recent",recent],["pins",pins]]){
@@ -334,11 +343,13 @@ function refresh(force=false){
   loadMarine();
 }
 function waiting(target,on){target.classList.toggle("skeleton",Boolean(on));}
-function renderMapPoint(r,h,temp,cond=weather(read(h,"weather_code"),time.slice(11,13)<6||time.slice(11,13)>=19)){
+function renderMapPoint(r,h,temp,cond=conditionAt(h,time)){
   const card=el("pointWeather");card.hidden=!city.id.startsWith("pin-");
   if(!card.hidden){
     card.querySelector("strong").textContent=city.name;
-    card.querySelector("span").textContent=Number.isFinite(temp)?cond.join(" ")+" · "+format(temp,"°C")+" · "+atlasLocalStamp(time)+" IST":r.pending?.has("hourly")?"Loading weather…":"Hourly forecast unavailable";
+    const line=card.querySelector("span");
+    line.textContent=Number.isFinite(temp)?cond.label+" · "+format(temp,"°C")+" · "+atlasLocalStamp(time)+" IST":r.pending?.has("hourly")?"Loading weather…":"Hourly forecast unavailable";
+    if(Number.isFinite(temp))line.prepend(Sky.icon(cond));
   }
 }
 let renderFrame=0;
@@ -364,10 +375,10 @@ function render(){
     waiting(el("mainValue"),!Number.isFinite(temp)&&r.pending?.has("hourly"));
     el("mainUnit").textContent="°C";
     el("mainUnit").hidden=!Number.isFinite(temp);
-    const cond=weather(read(h,"weather_code"),time.slice(11,13)<6||time.slice(11,13)>=19);
+    const cond=conditionAt(h,time);
     renderMapPoint(r,h,temp,cond);
-    el("mainLabel").textContent=Number.isFinite(temp)?cond[1]:"Hourly air temperature";
-    el("weatherIcon").replaceChildren(conditionIcon(read(h,"weather_code"),time));
+    el("mainLabel").textContent=(cond.type||Number.isFinite(temp))?cond.label:"Hourly air temperature";
+    el("weatherIcon").replaceChildren(Sky.icon(cond));
     const feels=read(h,"apparent_temperature");
     el("feels").textContent=Number.isFinite(feels)?"Feels like "+Math.round(feels)+"°C":"";
     if(!hourColumn.hidden){
@@ -392,6 +403,13 @@ function render(){
     Overview.details(city,h,time,summary,r.aqi,read,atlasClock);
     el("metrics").title=summary?.fallback?"Missing daily blend values supplied by Open-Meteo point forecast":"";
     const alerts=[],prob=read(h,"precipitation_probability"),wind=read(h,"wind");
+    const risks=Sky.risks(summary,temp);
+    const banner=el("waveAlerts");
+    const message=risks.length?risks.map(risk=>risk.text).join(" · ")+"\n"+labelDate(day)+" · Forecast estimate only":"";
+    if(banner.textContent!==message){
+      banner.dataset.kind=risks[0]?.kind||"";
+      banner.textContent=message;
+    }
     if(prob>=75)alerts.push(prob+"% precipitation chance at "+atlasClock(time));
     if(wind>=40)alerts.push("Strong winds · "+format(wind,"km/h")+" at "+atlasClock(time));
     el("alerts").textContent=alerts.join("  •  ");
@@ -523,7 +541,7 @@ function renderComparison(d,r){
   const note=document.createElement("p");note.textContent="Weights are fitted per metric against ERA5 reanalysis using previous-day forecasts.";details.append(note);el("quality").append(details);
 }
 let weightsOpen=false;
-let timelineInputs=[],hourInputs=[],selectedHour;
+let timelineInputs=[],hourInputs=[],selectedHour,displayedNight;
 function renderTimeline(dates,r){
   const h=r.hourly,day=time.slice(0,10),now=istNow(),today=now.slice(0,10);
   const inputs=[city.id,day,today,h,r.daily,r.pending?.has("daily")];
@@ -532,14 +550,16 @@ function renderTimeline(dates,r){
   el("outlook").replaceChildren(...dates.map(v=>{
     const d=overviewDay(r.daily?.days.find(item=>item.date===v),h,v),code=h?.daily?.weather_code?.[h.daily.time.indexOf(v)];
     const b=button(labelDate(v),()=>changeDay(v)),condition=document.createElement("span"),temps=document.createElement("strong"),rain=document.createElement("small");
-    condition.append(conditionIcon(code,v+"T12:00"),weather(code)[1]);temps.textContent=d?format(d.temp,"°C")+" / "+format(d.low,"°C"):r.pending?.has("daily")?"":"Daily data unavailable";
+    const sky=Sky.condition(code);
+    condition.append(Sky.icon(sky),sky.label);temps.textContent=d?format(d.temp,"°C")+" / "+format(d.low,"°C"):r.pending?.has("daily")?"":"Daily data unavailable";
     waiting(temps,!d&&r.pending?.has("daily"));const chance=h?.daily?.precipitation_probability_max?.[h.daily.time.indexOf(v)];
     rain.textContent=d?format(d.rain,"mm")+(Number.isFinite(chance)?" ("+chance+"%)":" precip."):"";
     if(d?.fallback)b.title="Missing daily blend values supplied by Open-Meteo point forecast";
     b.append(condition,temps,rain);b.setAttribute("aria-pressed",v===day);return b;
   }));
   }
-  const strip=el("hours"),next=[city.id,day,now,h,r.pending?.has("hourly")];
+  displayedNight=conditionAt(h,now).night;
+  const strip=el("hours"),next=[city.id,day,now,h,r.pending?.has("hourly"),displayedNight];
   if(next.every((v,i)=>v===hourInputs[i])){
     if(selectedHour!==time){
       for(const b of strip.children)b.setAttribute("aria-pressed",b.dataset.time===time);
@@ -559,7 +579,7 @@ function renderTimeline(dates,r){
     v.textContent=Number.isFinite(deg)?Math.round(deg)+"°":"N/A";
     probability.textContent=Number.isFinite(chance)?chance+"%":"N/A";
     probability.title="Precipitation probability";
-    b.append(conditionIcon(read(h,"weather_code",t),t),v,probability);b.setAttribute("aria-pressed",t===time);return b;
+    b.append(Sky.icon(conditionAt(h,t)),v,probability);b.setAttribute("aria-pressed",t===time);return b;
   }));
   Overview.trend(strip,times,h,read,atlasClock,istNow());
   if(!times.length)strip.textContent=r.pending?.has("hourly")?"Loading hourly forecast…":"Hourly forecast unavailable.";
@@ -786,6 +806,12 @@ function refreshVisibleForecast(){
     return;
   }
   const current=records.get(city.id);
+  if(time===previousCurrentHour&&previousCurrentHour!==istNow()){
+    time=previousCurrentHour=istNow();
+    render();
+  }else if(!hourColumn.hidden&&conditionAt(current?.hourly,istNow()).night!==displayedNight){
+    render();
+  }
   if(current?.pending?.size||Date.now()-current?.started<900000)return;
   if(!mapPanel.hidden)updateMap(true);
   refresh();

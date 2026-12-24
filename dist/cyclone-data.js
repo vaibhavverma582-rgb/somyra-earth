@@ -9,7 +9,7 @@ const CycloneData = (() => {
   const utc = t => Number.isFinite(t) ? new Date(t).toISOString().slice(0,16).replace('T',' ')+' UTC' : 'Time unavailable';
   const coords = ([x,y]) => Math.abs(y).toFixed(2)+'°'+(y<0?'S':'N')+' · '+Math.abs(wrapped(x)).toFixed(2)+'°'+(wrapped(x)<0?'W':'E');
   async function read(url, json=true) {
-    const response=await fetch(url,{cache:'no-cache',signal:AbortSignal.timeout(22000)});
+    const response=await mapRequest(url,{cache:'no-cache',signal:AbortSignal.timeout(22000)});
     if (!response.ok) throw Error('Source unavailable');
     return json ? response.json() : response.text();
   }
@@ -17,11 +17,10 @@ const CycloneData = (() => {
   const endpoint = path => relay+'/observations/'+path;
   async function gdacs() {
     const original=endpoint('cyclones');
-    if (relay) return read(original,false).then(parseFeed);
     // Start the original RSS route on failure or after six seconds of waiting.
     const controller=new AbortController();
     async function attempt(url){
-      const response=await fetch(url,{cache:'no-cache',signal:controller.signal});
+      const response=await mapRequest(url,{cache:'no-cache',signal:controller.signal});
       if(!response.ok)throw Error('GDACS unavailable');
       return parseFeed(await response.text());
     }
@@ -413,7 +412,7 @@ const CycloneData = (() => {
 })();
 // Decode explicit pressure-centre reports only within the analyzed synopsis.
 CycloneData.marine = async function(slug,source){
-  const response=await fetch((location.protocol==='file:'?'http://127.0.0.1:8767':'')+'/observations/'+slug,{signal:AbortSignal.timeout(20000),cache:'no-cache'});
+  const response=await mapRequest((location.protocol==='file:'?'http://127.0.0.1:8767':'')+'/observations/'+slug,{signal:AbortSignal.timeout(20000),cache:'no-cache'});
   if(!response.ok)throw Error('Bulletin unavailable');
   const text=await response.text();
   const header=text.match(/^(?:FQ|WW)\w+\s+\w+\s+(\d{2})(\d{2})(\d{2})/m);

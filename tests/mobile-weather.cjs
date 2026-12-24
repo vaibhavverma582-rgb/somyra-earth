@@ -1,0 +1,113 @@
+// Run with node tests/mobile-weather.cjs and Playwright installed.
+// No network or device position is used. All responses are local fixtures.
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict");
+const path=require("node:path");
+const dist=path.resolve(__dirname,"../dist");
+const day="2026-12-23",tomorrow="2026-12-24";
+const times=Array.from({length:48},(_,i)=>(i<24?day:tomorrow)+"T"+String(i%24).padStart(2,"0")+":00");
+const repeat=n=>times.map(()=>n);
+const forecast={
+  elevation:211,
+  current:{time:day+"T18:45",temperature_2m:20,weather_code:0,is_day:0},
+  hourly:{time:times,temperature_2m:repeat(18),weather_code:repeat(3),is_day:repeat(0),
+    wind_speed_10m:repeat(4),precipitation_probability:repeat(5)},
+  daily:{time:[day,tomorrow],sunrise:[day+"T07:00",tomorrow+"T07:00"],
+    sunset:[day+"T18:50",tomorrow+"T17:30"],weather_code:[0,45],
+    temperature_2m_max:[26,45],temperature_2m_min:[14,24],precipitation_sum:[0,0]}
+};
+forecast.hourly.weather_code.splice(19,6,45,61,2,95,71,51);
+forecast.hourly.weather_code[36]=0;
+forecast.hourly.is_day[36]=1;
+forecast.hourly.wind_speed_10m[36]=44;
+forecast.hourly.precipitation_probability[36]=80;
+
+async function run(){
+  const browser=await chromium.launch();
+  try{
+    const page=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true,
+      permissions:["geolocation"],geolocation:{latitude:26.23,longitude:78.19,accuracy:30}});
+    const errors=[];
+    page.on("pageerror",error=>{errors.push(error.message);console.error(error);});
+    let result=null;
+    await page.route("**/*",route=>{
+      const url=new URL(route.request().url());
+      if(url.hostname==="somyra.test"){
+        if(url.pathname.startsWith("/observations/location/")){
+          return result?route.fulfill({json:result}):route.fulfill({status:502});
+        }
+        const file=path.basename(url.pathname)||"index.html";
+        const folder=url.pathname.startsWith("/vendor/")?"vendor":"";
+        return route.fulfill({path:path.join(dist,folder,file)});
+      }
+      if(url.hostname==="api.open-meteo.com"&&url.searchParams.has("current")){
+        return route.fulfill({json:forecast});
+      }
+      return route.fulfill({status:404});
+    });
+    await page.clock.setFixedTime(new Date(day+"T18:54:00+05:30"));
+    page.setDefaultTimeout(6000);
+    const text=id=>page.locator("#"+id).textContent();
+    async function checkIcon(type){
+      await page.locator("#weatherIcon ."+type).waitFor();
+      assert.equal(await page.locator("#weatherIcon svg").getAttribute("aria-label"),await text("mainLabel"));
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }
+    await page.goto("https://somyra.test/");
+    await checkIcon("moon");
+    await page.waitForFunction(()=>document.getElementById("city").textContent==="Gwalior");
+    assert.equal(await text("selectedCity"),"Gwalior");
+    assert.equal(await text("mainValue"),"20");
+    assert.equal(await page.locator("#solar>div").count(),6);
+    const moon=()=>page.locator("#solar b").allTextContents().then(values=>values.slice(3));
+    const gwalior=await moon();
+    assert.match(gwalior[2],/^\d+%$/);
+    if(process.env.WEATHER_PREVIEW)await page.locator("#solar").screenshot({path:process.env.WEATHER_PREVIEW.replace(".png","-moon.png")});
+    assert.equal(await text("waveAlerts"),"");
+    assert.equal(await page.locator("#hours button:first-child .moon").count(),1);
+    if(process.env.WEATHER_PREVIEW)await page.screenshot({path:process.env.WEATHER_PREVIEW.replace(".png","-night.png")});
+    await page.clock.setFixedTime(new Date(day+"T18:49:00+05:30"));
+    await page.evaluate(()=>refreshVisibleForecast());
+    await checkIcon("sun");
+    await page.clock.setFixedTime(new Date(day+"T18:54:00+05:30"));
+    await page.evaluate(()=>refreshVisibleForecast());
+    await checkIcon("moon");
+    console.log("Gwalior fallback and clear night at 18:54 IST passed");
+    for(const [index,type] of [[19,"fog"],[20,"rain"],[21,"partly"],[22,"storm"],[23,"snow"],[24,"drizzle"],[36,"sun"]]){
+      await page.locator('#hours button[data-time="'+times[index]+'"]').click();
+      await checkIcon(type);
+    }
+    assert.match(await text("waveAlerts"),/Heat wave risk.*45°C/);
+    assert.notDeepEqual(await moon(),gwalior);
+    assert.match(await text("alerts"),/80%.*Strong winds/);
+    console.log("Hourly icons, heat wave, rain and wind passed");
+    // Simulate a new device fix while the page stays open.
+    await page.clock.setFixedTime(new Date(day+"T18:55:00+05:30"));
+    result={features:[{properties:{suburb:"Morar",state:"Madhya Pradesh",country:"India"}}]};
+    await page.context().setGeolocation({latitude:26.226,longitude:78.224,accuracy:30});
+    await page.waitForFunction(()=>document.getElementById("city").textContent==="Morar");
+    assert.equal(await text("selectedCity"),"Morar");
+    console.log("Live GPS change to an area-only result passed");
+    result={features:[{properties:{city:"Noida",district:"Sector 62",state:"Uttar Pradesh",country:"India"}}]};
+    forecast.current.weather_code=45;
+    forecast.daily.temperature_2m_min[0]=4;
+    await page.clock.setFixedTime(new Date(day+"T18:56:00+05:30"));
+    await page.context().setGeolocation({latitude:28.58,longitude:77.33,accuracy:30});
+    await page.waitForFunction(()=>document.getElementById("city").textContent==="Noida");
+    assert.equal(await text("selectedCity"),"Noida");
+    await page.reload();
+    await checkIcon("fog");
+    await page.waitForFunction(()=>document.getElementById("city").textContent==="Noida");
+    assert.equal(await text("selectedCity"),"Noida");
+    assert.match(await text("waveAlerts"),/Cold wave risk.*4°C/);
+    assert.notDeepEqual(await moon(),gwalior);
+    console.log("Moonrise, moonset and illumination",await moon());
+    assert.equal(await page.evaluate(()=>Sky.risks({temp:44.9,low:4.1},null).length),0);
+    assert.equal(await page.evaluate(()=>Sky.risks({temp:null,low:null},undefined).length),0);
+    assert.deepEqual(errors,[]);
+    console.log("Noida, current fog and cold wave boundaries passed");
+    await page.evaluate(()=>window.scrollTo(0,0));
+    if(process.env.WEATHER_PREVIEW)await page.screenshot({path:process.env.WEATHER_PREVIEW});
+  }finally{await browser.close();}
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});

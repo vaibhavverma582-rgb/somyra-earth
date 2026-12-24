@@ -648,6 +648,7 @@ function createAtlasView({ns,x,y,ocean,layers,series,sample,value},...args){
             dataset.value='gfs25';choice[k]='gfs25';
             return update(city,k,t,reading,true);
           }
+          lastKey="";
           notice=retain?"Showing previous frame · retry":"Grid unavailable · retry";if(!retain)control("gridMeta").textContent=dataset.selectedOptions[0].text+" · "+e.message+(location.protocol==="file:"?" · Start the local grid server to enable live grids.":"");
         }finally{if(seq===run){fetching=false;paint();}}
         return;

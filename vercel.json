@@ -95,6 +95,18 @@
   ],
   "headers": [
     {
+      "source": "/grids/:path*",
+      "headers": [{"key":"Access-Control-Allow-Origin","value":"*"}]
+    },
+    {
+      "source": "/observations/:feed(cyclones|cyclone-geometry|cyclone-metadata|cyclone-report|imd-products|imd|surface-lows|nhc|southern-ocean|south-pacific|south-africa|north-atlantic|west-pacific|australia-ne|australia-se|fires)/:path*",
+      "headers": [{"key":"Access-Control-Allow-Origin","value":"*"}]
+    },
+    {
+      "source": "/api/:feed(gdacs|episode)",
+      "headers": [{"key":"Access-Control-Allow-Origin","value":"*"}]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {

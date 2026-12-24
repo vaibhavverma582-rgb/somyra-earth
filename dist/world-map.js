@@ -2,7 +2,9 @@
 const WorldAtlas=(()=>{
   const rad=Math.PI/180,wrap=x=>((x+180)%360+360)%360-180;
   const terrainLayer=k=>k==="cloud"||k==="rain";
-  const marbleUrl="earth-blue-marble.jpg";
+  // File URLs have opaque origins. Load pixel-readable textures over HTTP.
+  const textureRoot=location.protocol==="file:"?"http://127.0.0.1:8767/":"";
+  const marbleUrl=textureRoot+"earth-blue-marble.jpg";
   const pinPath="M0 0C-2 -4 -9 -11 -9 -17A9 9 0 1 1 9 -17C9 -11 2 -4 0 0Z";
   const pinShape=new Path2D(pinPath);
   let geography=null;
@@ -10,7 +12,16 @@ const WorldAtlas=(()=>{
   function loadLand(){
     if(geography||loadingLand)return;
     loadingLand=true;
-    const image=new Image();image.onload=()=>{const c=document.createElement("canvas");c.width=image.width;c.height=image.height;const ctx=c.getContext("2d");ctx.drawImage(image,0,0);geography=ctx.getImageData(0,0,c.width,c.height);window.dispatchEvent(new Event("atlas-land-ready"));};image.onerror=()=>{loadingLand=false;};image.src="world-land.png";
+    const image=new Image();
+    image.crossOrigin="anonymous";
+    image.onload=()=>{
+      const c=document.createElement("canvas");c.width=image.width;c.height=image.height;
+      const ctx=c.getContext("2d");ctx.drawImage(image,0,0);
+      geography=ctx.getImageData(0,0,c.width,c.height);
+      window.dispatchEvent(new Event("atlas-land-ready"));
+    };
+    image.onerror=()=>{loadingLand=false;};
+    image.src=textureRoot+"world-land.png";
   }
   function land(lat,lon){
     loadLand();
@@ -166,6 +177,7 @@ const WorldAtlas=(()=>{
     let marble=null,terrainCamera="";
     const terrain=document.createElement("canvas");
     const terrainCtx=terrain.getContext("2d"),earth=new Image();
+    earth.crossOrigin="anonymous";
     earth.onload=()=>{
       const tex=document.createElement("canvas");
       tex.width=2048;tex.height=1024;
@@ -415,15 +427,15 @@ const WorldAtlas=(()=>{
       }
       if(key==="fire")FireLayer.draw(painter,project,pixelRatio,zoom,opacity);
       const boxes=[],useTerrain=terrainLayer(key);
-      if(useTerrain&&point)boxes.push([point[0]-14*pixelRatio,point[1]-30*pixelRatio,point[0]+14*pixelRatio,point[1]+6*pixelRatio]);
+      if(point)boxes.push([point[0]-14*pixelRatio,point[1]-32*pixelRatio,point[0]+14*pixelRatio,point[1]+6*pixelRatio]);
       function label(name,y,x){
         const pt=project(y,x);if(!pt)return;
         const [a,b]=pt;if(a<0||b<0||a>ink.width||b>ink.height)return;
         painter.font=(useTerrain?"450 ":"600 ")+(12*pixelRatio)+"px system-ui";
         const w=painter.measureText(name).width+(useTerrain?22:12)*pixelRatio;
         if(useTerrain&&zoom<2&&boxes.some(z=>Math.abs(z[0]-a)<100*pixelRatio&&Math.abs(z[1]-b)<44*pixelRatio))return;
-        if(useTerrain&&mode==="globe"&&Math.hypot(a+w-12*pixelRatio-ink.width/2,b-ink.height/2)>scale())return;
-        if(useTerrain&&(a+w>ink.width||b<18*pixelRatio))return;
+        if(mode==="globe"&&Math.hypot(Math.max(Math.abs(a-ink.width/2),Math.abs(a+w-ink.width/2)),Math.abs(b-ink.height/2)+16*pixelRatio)>scale())return;
+        if(a+w>ink.width||b<18*pixelRatio)return;
         if(boxes.some(z=>a<z[2]&&a+w>z[0]&&b-16*pixelRatio<z[3]&&b>z[1]))return;
         boxes.push([a,b-16*pixelRatio,a+w,b+5*pixelRatio]);painter.lineWidth=(useTerrain?2:3)*pixelRatio;painter.strokeStyle=useTerrain?"#09213cbb":"#173a42";painter.fillStyle="white";
         painter.strokeText(name,a+5,b-3);painter.fillText(name,a+5,b-3);

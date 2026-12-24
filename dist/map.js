@@ -98,7 +98,10 @@ const AtlasMap = (() => {
       end_date:new Date(Date.parse(day+"T12:00Z")+(days-1)*86400000).toISOString().slice(0,10)};
     if(sea) args.cell_selection="sea";
     if(model)args.models=model;
-    if(variables.includes("weather_code")) args.daily="weather_code,sunrise,sunset,daylight_duration,precipitation_probability_max,temperature_2m_max,temperature_2m_min,precipitation_sum";
+    if(variables.includes("weather_code")){
+      args.daily="weather_code,sunrise,sunset,daylight_duration,precipitation_probability_max,temperature_2m_max,temperature_2m_min,precipitation_sum";
+      args.current="weather_code,is_day,temperature_2m,apparent_temperature,cloud_cover,wind_speed_10m,wind_direction_10m,relative_humidity_2m,pressure_msl";
+    }
     const cacheKey=(sea?"marine:":"forecast:")+JSON.stringify(args);
     if(force)batches.delete(cacheKey);
     return cached(cacheKey,async()=>{
@@ -108,7 +111,7 @@ const AtlasMap = (() => {
       const rows=Array.isArray(data)?data:[data];
       if(rows.length!==points.length||rows.some(v=>!Array.isArray(v?.hourly?.time)||!v.hourly.time.length))
         throw Error("Incomplete hourly forecast");
-      return rows.map(v=>({...v.hourly,daily:v.daily,elevation:v.elevation}));
+      return rows.map(v=>({...v.hourly,current:v.current,daily:v.daily,elevation:v.elevation}));
     });
   }
   function value(h,t,k) {
@@ -122,5 +125,6 @@ const AtlasMap = (() => {
   function mount(...args){
     return createAtlasView({ns,x,y,ocean,layers,series,sample,value},...args);
   }
-  return {mount,sample,value,ocean,layers};
+  const currentValue=(h,k)=>h.current[series[k]||k];
+  return {mount,sample,value,currentValue,ocean,layers};
 })();

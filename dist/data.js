@@ -1,3 +1,21 @@
+// Static previews may serve index.html for missing API routes. Only public
+// map products can fall back to the hosted relay, never GPS lookups.
+async function mapRequest(url,options){
+  const local=location.protocol==="file:"||["localhost","127.0.0.1","[::1]"].includes(location.hostname);
+  if(!local)return fetch(url,options);
+  const target=new URL(url,location.protocol==="file:"?"http://127.0.0.1:8767":location.href);
+  if(!/^\/(grids\/|observations\/(?!location)|api\/(gdacs|episode)$)/.test(target.pathname))return fetch(url,options);
+  const route=target.pathname+target.search;
+  const origins=location.protocol==="file:"?[]:[location.origin];
+  if(location.origin!=="http://127.0.0.1:8767")origins.push("http://127.0.0.1:8767");
+  for(const origin of origins){
+    try{
+      const response=await fetch(origin+route,options);
+      if(response.ok&&(!response.headers.get("content-type")?.includes("text/html")||route.startsWith("/observations/cyclone-report/")))return response;
+    }catch(error){if(options?.signal?.aborted)throw error;}
+  }
+  return fetch("https://somyra-earth.vercel.app"+route,{...options,credentials:"omit"});
+}
 function englishPlaceText(value){
   return typeof value==="string" && /\p{Script=Latin}/u.test(value)
     && !/[°]/.test(value)

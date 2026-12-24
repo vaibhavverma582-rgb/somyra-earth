@@ -113,7 +113,7 @@ const NativeGrid = (() => {
           }
         }catch{/* Offline storage is optional. */}
       }
-      const r=await fetch(endpoint+args,{priority:prefetch?"low":"high",signal:AbortSignal.timeout(35000)});
+      const r=await mapRequest(endpoint+args,{priority:prefetch?"low":"high",signal:AbortSignal.timeout(35000)});
       if(!r.ok)throw Error("Grid service returned "+r.status);
       const buffer=await r.arrayBuffer(),nc=decode(buffer);
       if(batch)return nc;

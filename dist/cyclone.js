@@ -335,7 +335,7 @@
         maxTileCacheSize:constrained?96:256,
         container:container.querySelector('.cy-map'),center:[0,12],zoom:0.75,minZoom:0,maxZoom:9,
         renderWorldCopies:false,dragRotate:false,pitchWithRotate:false,maxPitch:0,attributionControl:false,
-        style:{version:8,sources:{land:{type:'geojson',data:land},detail:{type:'geojson',data:"storm-geography.json?v=mesh4",tolerance:0.25},
+        style:{version:8,sources:{land:{type:'geojson',data:land},detail:{type:'geojson',data:location.protocol==="file:"?baseGeography():"storm-geography.json?v=mesh4",tolerance:0.25},
           grid:{type:'geojson',data:C.grid(30)},storm:{type:'geojson',data:fc([])}},layers:[
           {id:'ocean',type:'background',paint:{'background-color':'#d5e6eb'}},
           {id:'land',type:'fill',source:'land',maxzoom:2.5,paint:{'fill-color':'#edece3'}},
@@ -353,6 +353,19 @@
           {id:'observed',type:'line',source:'storm',filter:['==','kind','observed'],paint:{'line-color':'#085ca6','line-width':3}},
           {id:'forecast',type:'line',source:'storm',filter:['==','kind','forecast'],paint:{'line-color':'#d55b08','line-width':3,'line-dasharray':[2,1.6]}}
         ]}});
+      // A local file cannot fetch GeoJSON. Keep coastlines and country borders
+      // at every zoom even when the high-resolution source is unavailable.
+      function baseGeography(){
+        return fc([...land.features.map(f=>({...f,properties:{kind:"land"}})),
+          {type:"Feature",geometry:worldBorders,properties:{kind:"border"}}]);
+      }
+      let usingBase=location.protocol==="file:";
+      map.on("error",event=>{
+        if(event.sourceId==="detail"&&!usingBase){
+          usingBase=true;
+          map.getSource("detail")?.setData(baseGeography());
+        }
+      });
       map.touchZoomRotate.disableRotation();map.keyboard.disableRotation();
       map.addControl(new maplibregl.NavigationControl({showCompass:true,visualizePitch:false}));
       map.addControl(new maplibregl.FullscreenControl());
@@ -530,6 +543,7 @@
     const cycloneFeeds=['GDACS','IMD / RSMC New Delhi','NOAA NHC'];
     const checkingStorms=()=>cycloneFeeds.some(name=>pending.has(name));
     const checkingSurface=()=>[...pending].some(name=>!cycloneFeeds.includes(name));
+    const surfaceOffline=()=>!checkingSurface()&&!Array.from(sources.keys()).some(name=>!cycloneFeeds.includes(name));
     function incomplete(){
       return failed.some(name=>['GDACS','NOAA NHC','IMD / RSMC New Delhi'].includes(name)) ||
         sources.get('GDACS')?.records.some(s=>s.current && s.unverified);
@@ -561,7 +575,7 @@
       if(focused)q('cards').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
     }
     function emptyLabel(){
-      if(category()!=='storms')return checkingSurface()?'Loading surface analyses':'No reported surface '+category();
+      if(category()!=='storms')return checkingSurface()?'Loading surface analyses':surfaceOffline()?'Surface data unavailable':'No reported surface '+category();
       if(checkingStorms())return 'Loading advisories';
       return incomplete()?'Advisory data incomplete':'No active cyclone advisories';
     }
@@ -660,7 +674,7 @@
       const storms=!tracked && checkingStorms()?'Checking cyclone advisories':
         incomplete()&&!tracked?'Advisory data incomplete':count+(incomplete()?' (partial)':'');
       const highs=systems.filter(s=>s.high).length,lows=systems.length-tracked-highs;
-      q('status').textContent=[storms,lows || !checkingSurface()?lows+' surface lows':'',highs || !checkingSurface()?highs+' surface highs':'',
+      q('status').textContent=[storms,surfaceOffline()?'Surface data unavailable':lows || !checkingSurface()?lows+' surface lows':'',!surfaceOffline()&&(highs || !checkingSurface())?highs+' surface highs':'',
         systems.some(s=>s.cached)?'Last verified results':pending.size && tracked?'Updating remaining feeds':'',
         failed.length?'Unavailable feeds: '+failed.join(', '):''].filter(Boolean).join(' · ');
       q('feeds').replaceChildren(...feeds.map(([name])=>{

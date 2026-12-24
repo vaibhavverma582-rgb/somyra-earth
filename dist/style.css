@@ -168,16 +168,16 @@ html :is(#hours,#outlook) button:is([aria-pressed=true],:hover){border-color:#28
 .stat span:before{content:"●";color:#59cffe;margin-right:8px}.stat-wind span:before{content:"≋"}.stat-msl span:before{color:#ff8197}.stat-uv_index span:before{content:"☀";color:#ffbd24}
 .sky-icon,#outlook button .sky-icon{display:inline-block;position:relative;width:1em;height:1em;font-size:36px;margin:0;vertical-align:middle}
 #weatherIcon .sky-icon{font-size:86px}
-.sky-icon i,.puff:before,.puff:after{position:absolute;display:block}
-.sky-icon:is(.sun,.partly) .disc{inset:0;background:radial-gradient(circle,#ffbc20 0 35%,transparent 37% 47%,#ffbc20 48%),repeating-conic-gradient(#ffbc20 0 7deg,transparent 7deg 45deg);mask:radial-gradient(circle,#000 37%,transparent 39%),repeating-conic-gradient(#000 0 7deg,transparent 7deg 45deg);border-radius:50%}
-.partly .disc{transform:translate(-18%,-15%) scale(.65)}
-.moon .disc{inset:5%;border-radius:50%;box-shadow:inset -.23em -.12em #ffe5a4}
-.sky-icon:not(.sun,.moon) .puff{bottom:24%;left:6%;width:88%;height:35%;background:#ced9e8;border-radius:1em}
-.puff:before,.puff:after{content:"";background:inherit;border-radius:50%;left:13%;bottom:15%;width:44%;height:115%}
-.puff:after{width:55%;height:150%;left:32%;bottom:20%}
-.sky-icon:is(.partly,.rain,.storm,.snow) .puff{background:#eff5ff}
-.sky-icon:is(.rain,.storm,.snow,.fog) .drops{left:43%;bottom:0;width:7%;height:18%;border-radius:1em;background:#3bbdfc;box-shadow:-.21em 0 #3bbdfc,.21em 0 #3bbdfc;transform:skew(-20deg)}
-.snow .drops{filter:grayscale(1)}.storm .drops{background:gold}.fog .drops{transform:rotate(90deg) scale(.5,3)}
+.sky-icon{fill:none;stroke-linecap:round;stroke-linejoin:round;--sky-cloud:#e1eaf6;--sky-edge:#839cb9;--sky-fog:#668198}
+[data-theme=dark] .sky-icon{--sky-cloud:#d8e5f5;--sky-edge:#b0c7e0;--sky-fog:#b2cadf}
+#pointWeather .sky-icon{font-size:1.5em;margin-right:.35em}
+#waveAlerts:empty{display:none}
+#waveAlerts:not(:empty){margin:4px 0 10px;padding:9px 12px;font-size:12px;line-height:1.5;white-space:pre-line;border-radius:10px;border:1px solid;border-left-width:4px}
+#waveAlerts::first-line{font-size:14px;font-weight:650}
+#waveAlerts[data-kind=heat]{color:#993700;background:#fff0db}
+#waveAlerts[data-kind=cold]{color:#124d8d;background:#e2f3ff}
+[data-theme=dark] #waveAlerts[data-kind=heat]{color:#ffbf88;background:#42271f}
+[data-theme=dark] #waveAlerts[data-kind=cold]{color:#98dcff;background:#102f4a}
 #outlook button .sky-icon{display:block;margin:8px auto}
 @media(max-width:1000px){
 .atlas-top{flex-wrap:wrap}html #placeForm{order:3;width:100%}
@@ -418,9 +418,12 @@ body:has(#quakeViewer.expanded){overflow:hidden}
 .somyra-logo{display:block;width:clamp(240px,23vw,330px);height:auto}
 :is(.atlas-brand,.footer-logo){position:relative;display:inline-block;width:fit-content;flex:none}
 [data-theme=dark] :is(.atlas-brand,.footer-logo)::after{
-  content:"";position:absolute;inset:0;pointer-events:none;background:#edf7ff;
-  mask:url("somyra-earth.png") center/100% 100% no-repeat;
-  clip-path:polygon(35.3% 34%,55% 34%,55% 38%,77.3% 38%,75.8% 66.8%,87% 67%,87% 76%,35.3% 76%,35.3% 65%,56% 65%,55% 51%,48% 52%,46% 57%,45.6% 65%,35.3% 65%);
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:url("somyra-earth.png") center/100% 100% no-repeat;
+  filter:brightness(0) invert(1);
+  -webkit-clip-path:var(--wordmark);
+  clip-path:var(--wordmark);
+  --wordmark:polygon(35.3% 34%,55% 34%,55% 38%,77.3% 38%,75.8% 66.8%,87% 67%,87% 76%,35.3% 76%,35.3% 65%,56% 65%,55% 51%,48% 52%,46% 57%,45.6% 65%,35.3% 65%);
 }
 .atlas-top .atlas-brand{margin-block:-9px;margin-left:-15px}
 .footer-logo .somyra-logo{width:215px}
@@ -571,7 +574,7 @@ body[data-page=workspace] #mainUnit{font-size:clamp(30px,2.3vw,36px);font-weight
 body[data-page=workspace] #metrics,#solar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
 #metrics>div,#solar>div{position:relative;text-align:center;padding:8px 3px;font-size:13px;min-width:0}
 #metrics>div:nth-child(-n+3){border-block:1px solid var(--edge)}
-#metrics>div:not(:nth-child(3n)):after,#solar>div:not(:last-child):after{content:"";position:absolute;right:0;top:18%;height:64%;border-right:1px solid var(--edge)}
+#metrics>div:not(:nth-child(3n)):after,#solar>div:not(:nth-child(3n)):after{content:"";position:absolute;right:0;top:18%;height:64%;border-right:1px solid var(--edge)}
 #metrics b,#solar b,#pollutants b{display:block;margin-top:4px;font-size:15px}
 #metrics>div:nth-child(-n+3) b{font-size:22px}
 #metrics span:before,#solar span:before,.hour-heading h3:before,.provenance button:before{color:#0095f6;margin-right:6px;font-size:17px}
@@ -621,6 +624,9 @@ html[data-theme=dark] .grid .detail :is(.air-quality,#solar){
 #solar svg{grid-row:1/3;width:clamp(20px,7cqi,34px);fill:none;stroke:#ffa500;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #solar>div:first-child svg{stroke:#ffbd00}
 #solar>div:nth-child(2) svg{stroke:#ff7627}
+#solar>div:nth-child(n+4){border-top:1px solid var(--edge);margin-top:5px;padding-top:9px}
+#solar>div:nth-child(n+4) svg{color:#507cc7;stroke:currentColor}
+[data-theme=dark] #solar>div:nth-child(n+4) svg{color:#adccff}
 #solar>div b{font-size:clamp(11px,3.4cqi,16px);margin-top:1px;white-space:nowrap}
 @container(max-width:290px){#solar>div{grid-template-columns:1fr;text-align:center}#solar svg{justify-self:center;grid-row:auto}#pollutants span:before{margin-right:3px}}
 .hour-heading h3:before{content:"◷"}

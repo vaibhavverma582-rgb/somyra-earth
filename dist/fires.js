@@ -45,7 +45,7 @@ const FireLayer=(()=>{
     if(!force&&Date.now()-checked<900000)return;
     if(!pending){
       const host=location.protocol==="file:"?"http://127.0.0.1:8767":"";
-      pending=fetch(host+"/observations/fires",{cache:"no-store",priority:background?"low":"high",signal:AbortSignal.timeout(30000)})
+      pending=mapRequest(host+"/observations/fires",{cache:"no-store",priority:background?"low":"high",signal:AbortSignal.timeout(30000)})
         .then(r=>{if(!r.ok)throw Error("FIRMS unavailable");return r.text();})
         .then(decode).then(rows=>{records=rows;checked=Date.now();})
         .finally(()=>{pending=null;});
