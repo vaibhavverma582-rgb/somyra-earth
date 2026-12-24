@@ -188,7 +188,7 @@ const ResearchView=(()=>{
           const xy=[autoPoint.lon,autoPoint.lat];
           const sea=marineAreas.find(([,shape])=>d3.geoContains(shape,xy)!==(d3.geoArea(shape)>2*Math.PI))?.[0]||"Open ocean";
           autoPoint={...autoPoint,name:sea};
-          oceanSelect.add(new Option(sea+" · "+format(autoPoint)+" (auto)","auto"));
+          oceanSelect.add(new Option(sea+" · "+format(autoPoint),"auto"));
         }
         else oceanSelect.add(new Option("Select ocean reference","auto"));
         oceans.forEach((p,i)=>oceanSelect.add(new Option(p.name+" · "+format(p),String(i))));
