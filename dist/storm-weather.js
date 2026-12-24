@@ -173,9 +173,15 @@ const StormWeather = (() => {
   const products=Object.values(fields).filter(f=>f.product).map(f=>f.product);
   let composite,compositeAt=0;
   async function timesFor(ids){
-    const r=await fetch(api+'times?products='+ids.join(','),{signal:AbortSignal.timeout(8000),cache:'no-cache'});
-    if(!r.ok)throw Error('Imagery catalogue unavailable');
-    const data=await r.json();
+    async function catalogue(endpoint){
+      const r=await fetch(endpoint+'?products='+ids.join(','),{signal:AbortSignal.timeout(15000),cache:'no-cache'});
+      if(!r.ok)throw Error('Imagery catalogue unavailable');
+      const result=await r.json();
+      if(!ids.some(id=>result[id]?.length))throw Error('Empty imagery catalogue');
+      return result;
+    }
+    const direct=()=>catalogue(api+'times');
+    const data=location.protocol==='https:'?await catalogue('/observations/satellite-times').catch(direct):await direct();
     for(const id of ids){
       if(!Array.isArray(data[id]) || !data[id].length)continue;
       try{sessionStorage.setItem('storm-times:'+id,JSON.stringify({at:Date.now(),times:data[id]}));}catch{}

@@ -5,6 +5,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/observations/satellite-times",
+      "destination": "https://realearth.ssec.wisc.edu/api/times"
+    },
+    {
       "source": "/observations/satellite-tile",
       "destination": "https://realearth.ssec.wisc.edu/api/image"
     },
