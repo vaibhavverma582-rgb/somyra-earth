@@ -382,12 +382,16 @@ function render(){
     const feels=read(h,"apparent_temperature");
     el("feels").textContent=Number.isFinite(feels)?"Feels like "+Math.round(feels)+"°C":"";
     if(!hourColumn.hidden){
-      const stats=[["Humidity","humidity","%"],["Wind speed","wind","km/h"],["Pressure","msl","hPa"],["UV index","uv_index",""]];
+      const stats=[["Humidity","humidity","%"],["Wind speed","wind","km/h"],["Pressure","msl","hPa"],["UV index","uv_index",""],["Visibility","visibility","m"]];
       el("conditions").replaceChildren(...stats.map(([label,key,unit])=>{
         const tile=document.createElement("div"),caption=document.createElement("span"),value=document.createElement("strong");
         tile.className="card stat stat-"+key;
         caption.textContent=label;
         const v=read(h,key);value.textContent=Number.isFinite(v)?format(v,unit):r.pending?.has("hourly")?"":"Unavailable";
+        if(key==="visibility"&&Number.isFinite(v)){
+          value.textContent=v>=1000?format(v/1000,"km"):v>=0?format(v,"m"):"Unavailable";
+        }
+        if(value.textContent==="Unavailable")value.classList.add("unavailable");
         waiting(value,!Number.isFinite(v)&&r.pending?.has("hourly"));tile.append(caption,value);return tile;
       }));
     }

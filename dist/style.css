@@ -649,6 +649,18 @@ html .grid .hour-column .times{padding:20px 22px 12px}
 .grid #conditions .stat-uv_index span:before{color:#ffad00}
 .grid #conditions strong{font-size:clamp(16px,1.35vw,21px);margin:2px 0}
 .grid #conditions small{font-size:12px}
+.grid #conditions strong.unavailable{font-size:14px;white-space:nowrap}
+.grid #conditions .stat-visibility span:before{content:"";display:inline-block;width:22px;height:22px;vertical-align:middle;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23009afb' stroke-width='2'%3E%3Cpath d='M1 12Q12 -4 23 12Q12 28 1 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}
+@media(min-width:1251px){
+  .grid #conditions{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .grid #conditions .stat{padding-left:38px;overflow-wrap:anywhere}
+  .grid #conditions .stat span:before{left:9px}
+  .grid #conditions strong{font-size:clamp(16px,1.15vw,19px)}
+}
+@media(max-width:1250px){
+  .grid #conditions .stat-visibility{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;min-height:0;padding:10px 14px}
+  .grid #conditions .stat-visibility span:before{position:static}
+}
 .grid #daily{margin:0;flex:1}
 .grid #daily .panelhead{padding:12px 20px 0}
 .grid #daily .export-tools{padding:0 16px 12px}

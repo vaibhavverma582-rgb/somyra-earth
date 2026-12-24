@@ -10,13 +10,15 @@ const repeat=n=>times.map(()=>n);
 const forecast={
   elevation:211,
   current:{time:day+"T18:45",temperature_2m:20,weather_code:0,is_day:0},
-  hourly:{time:times,temperature_2m:repeat(18),weather_code:repeat(3),is_day:repeat(0),
+  hourly:{time:times,temperature_2m:repeat(18),weather_code:repeat(3),is_day:repeat(0),visibility:repeat(12400),
     wind_speed_10m:repeat(4),precipitation_probability:repeat(5)},
   daily:{time:[day,tomorrow],sunrise:[day+"T07:00",tomorrow+"T07:00"],
     sunset:[day+"T18:50",tomorrow+"T17:30"],weather_code:[0,45],
     temperature_2m_max:[26,45],temperature_2m_min:[14,24],precipitation_sum:[0,0]}
 };
 forecast.hourly.weather_code.splice(19,6,45,61,2,95,71,51);
+forecast.hourly.visibility[19]=350;
+forecast.hourly.visibility[20]=null;
 forecast.hourly.weather_code[36]=0;
 forecast.hourly.is_day[36]=1;
 forecast.hourly.wind_speed_10m[36]=44;
@@ -58,6 +60,17 @@ async function run(){
     await page.waitForFunction(()=>document.getElementById("city").textContent==="Gwalior");
     assert.equal(await text("selectedCity"),"Gwalior");
     assert.equal(await text("mainValue"),"20");
+    const visibility=page.locator("#conditions .stat-visibility strong");
+    assert.equal(await visibility.textContent(),"12.4 km");
+    for(const width of [1440,1280,1251,1151,961,768,561,320,360]){
+      await page.setViewportSize({width,height:800});
+      assert.ok(await visibility.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      assert.ok(await page.locator("#conditions strong.unavailable").evaluateAll(items=>
+        items.length>=3&&items.every(el=>getComputedStyle(el).whiteSpace==="nowrap"&&
+          el.scrollWidth<=el.clientWidth+1)),String(width));
+      if(process.env.WEATHER_PREVIEW)await page.locator("#conditions").screenshot({path:process.env.WEATHER_PREVIEW.replace(".png","-visibility"+width+".png")});
+    }
+    await page.evaluate(()=>window.scrollTo(0,0));
     assert.equal(await page.locator("#solar>div").count(),6);
     const moon=()=>page.locator("#solar b").allTextContents().then(values=>values.slice(3));
     const gwalior=await moon();
@@ -76,6 +89,8 @@ async function run(){
     for(const [index,type] of [[19,"fog"],[20,"rain"],[21,"partly"],[22,"storm"],[23,"snow"],[24,"drizzle"],[36,"sun"]]){
       await page.locator('#hours button[data-time="'+times[index]+'"]').click();
       await checkIcon(type);
+      if(index===19)assert.equal(await visibility.textContent(),"350 m");
+      if(index===20)assert.equal(await visibility.textContent(),"Unavailable");
     }
     assert.match(await text("waveAlerts"),/Heat wave risk.*45°C/);
     assert.notDeepEqual(await moon(),gwalior);
