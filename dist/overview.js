@@ -115,7 +115,10 @@ const Overview=(()=>{
     let previousStart=-1,previousWidth=-1;
     paint=()=>{
       const w=graph.clientWidth,first=strip.firstElementChild;
-      if(!w||!times.length||!first){graph.replaceChildren();return;}
+      // Switching tabs temporarily hides the strip. Keep the chart for the
+      // return to the same width, where the layout cache skips repainting.
+      if(!w)return;
+      if(!times.length||!first){graph.replaceChildren();return;}
       const step=(strip.children[1]?.offsetLeft-first.offsetLeft)||first.offsetWidth;
       const start=Math.max(0,Math.round(strip.scrollLeft/step));
       if(start===previousStart&&w===previousWidth)return;

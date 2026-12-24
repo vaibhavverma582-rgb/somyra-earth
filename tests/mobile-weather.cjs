@@ -64,6 +64,19 @@ async function run(){
     assert.equal(await visibility.textContent(),"12.4 km");
     for(const width of [1440,1280,1251,1151,961,768,561,320,360]){
       await page.setViewportSize({width,height:800});
+      await page.locator("#heatTrend svg").waitFor();
+      if(width===1280||width===360){
+        await page.evaluate(()=>document.querySelector(".hour-column").hidden=true);
+        await page.waitForTimeout(120);
+        await page.evaluate(()=>document.querySelector(".hour-column").hidden=false);
+        await page.locator("#heatTrend svg").waitFor();
+        const gaps=await page.evaluate(()=>["#heatTrend","#outlook button"].map(selector=>{
+          const item=document.querySelector(selector);
+          return item.closest(".card").getBoundingClientRect().bottom-item.getBoundingClientRect().bottom;
+        }));
+        console.log("Forecast bottom spacing",width,gaps);
+        assert.ok(gaps.every(gap=>gap>=0&&gap<=20));
+      }
       assert.ok(await visibility.evaluate(el=>el.scrollWidth<=el.clientWidth));
       assert.ok(await page.locator("#conditions strong.unavailable").evaluateAll(items=>
         items.length>=3&&items.every(el=>getComputedStyle(el).whiteSpace==="nowrap"&&
