@@ -65,6 +65,13 @@ async function run(){
     for(const width of [1440,1280,1251,1151,961,768,561,320,360]){
       await page.setViewportSize({width,height:800});
       await page.locator("#heatTrend svg").waitFor();
+      if(width>960){
+        const offset=await page.evaluate(()=>{
+          const bottom=selector=>document.querySelector(selector).getBoundingClientRect().bottom;
+          return Math.abs(bottom(".grid .detail")-bottom("#daily"));
+        });
+        assert.ok(offset<1,"Forecast columns differ by "+offset+"px at "+width);
+      }
       if(width===1280||width===360){
         await page.evaluate(()=>document.querySelector(".hour-column").hidden=true);
         await page.waitForTimeout(120);
