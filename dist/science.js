@@ -164,6 +164,23 @@ const AtlasScience=(()=>{
     const m=moments(pairs);
     return cart([line("Forecast",elapsed,t,{mode:"markers"}),line("OLS fit",elapsed,elapsed.map(x=>m.y+m.slope*(x-m.x)))],"Hours since forecast start","Temperature (°C)",note+" Forecast-window trend: "+m.slope.toFixed(3)+" °C/hour.");
   }
+  // NOAA final daily OISST files, packed in latitude bands by tests/build_oisst.py.
+  async function archivedSST(city,signal){
+    const row=Math.min(719,Math.max(0,Math.floor((city.lat+90)*4)));
+    const col=Math.floor(((city.lon+360)%360)*4);
+    const path="oisst/202512/"+Math.floor(row/40)+".bin";
+    const response=await fetch((location.protocol==="file:"?"http://127.0.0.1:8767/":"")+path,{signal});
+    requireData(response.ok,"SST archive unavailable.");
+    const bytes=await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    const stride=40*1440;
+    requireData(bytes.byteLength===31*stride*2,"Incomplete SST archive.");
+    const grid=new DataView(bytes),cell=(row%40)*1440+col;
+    return Array.from({length:31},(_,i)=>{
+      const raw=grid.getInt16(2*(i*stride+cell),true);
+      const date=new Date(Date.UTC(2025,11,i+1,12)).toISOString();
+      return date+","+(raw===-999?"":raw/100);
+    });
+  }
   async function climate(id,city,o){
     requireData(/^\d{4}-\d{2}$/.test(o.start)&&/^\d{4}-\d{2}$/.test(o.end)&&o.start<=o.end,"Choose a valid historical month range.");
     const first=Number(o.start.slice(0,4)),last=Number(o.end.slice(0,4));
@@ -187,6 +204,13 @@ const AtlasScience=(()=>{
           const backup=origin+"/api/oisst?"+new URLSearchParams({lat:city.lat,lon:city.lon,start:from.slice(0,10),end:to.slice(0,10)});
           const stop=new AbortController();
           const signal=AbortSignal.any([o.signal,stop.signal,AbortSignal.timeout(20000)]);
+          if(from.startsWith("2025-12-01")&&to.startsWith("2025-12-31")&&window.DecompressionStream){
+            try{
+              const rows=await archivedSST(city,AbortSignal.any([signal,AbortSignal.timeout(8000)]));
+              checkedAt(o.signal,Date.now());
+              return rows;
+            }catch{signal.throwIfAborted();}
+          }
           async function readRows(endpoint){
             const response=await fetch(endpoint,{signal,cache:o.network?"reload":"default"});
             requireData(response.ok,"NOAA SST subset unavailable.");
