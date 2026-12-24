@@ -142,7 +142,7 @@ const ResearchView=(()=>{
       q(".use-station").hidden=n<17||n>19||!imports.has(city.lat+","+city.lon);
     }
     // SST is ocean-only. Reference points never change the dashboard location.
-    let oceanSelect,oceanDistance;
+    let oceanSelect;
     const oceans=[
       ["Arabian Sea",15.125,65.125],["Bay of Bengal",15.125,88.125],
       ["South Indian Ocean",-15.125,75.125],["North Atlantic",25.125,-45.125],
@@ -154,53 +154,15 @@ const ResearchView=(()=>{
       oceanSelect=document.createElement("select");
       oceanSelect.style.maxWidth="100%";
       label.append(oceanSelect);
-      oceanDistance=document.createElement("small");
-      oceanDistance.style.display="block";
-      display.before(label,oceanDistance);
+      const format=p=>Math.abs(p.lat).toFixed(3)+"°"+(p.lat<0?"S":"N")+" "+Math.abs(p.lon).toFixed(3)+"°"+(p.lon<0?"W":"E");
+      oceans.forEach((p,i)=>oceanSelect.add(new Option(p.name+" · "+format(p),String(i))));
+      display.before(label);
       oceanSelect.onchange=()=>draw(true);
       q(".zone").value="UTC";
     }
-    // Search great-circle rings for a water cell with a coastal buffer.
-    function offshore(origin){
-      const rad=Math.PI/180,lat=origin.lat*rad;
-      for(let i=1;i<=120;i++){
-        const arc=i*.5*rad;
-        for(let j=0;j<48;j++){
-          const bearing=j*Math.PI/24;
-          const y=Math.asin(Math.sin(lat)*Math.cos(arc)+Math.cos(lat)*Math.sin(arc)*Math.cos(bearing));
-          const x=origin.lon+Math.atan2(Math.sin(bearing)*Math.sin(arc)*Math.cos(lat),Math.cos(arc)-Math.sin(lat)*Math.sin(y))/rad;
-          const p={lat:Math.floor(y/rad*4)/4+.125,lon:Math.floor(((x+540)%360-180)*4)/4+.125};
-          if(Math.abs(p.lat)>89||!AtlasMap.ocean(p.lat,p.lon))continue;
-          if([[-.5,0],[.5,0],[0,-.5],[0,.5]].every(([dy,dx])=>AtlasMap.ocean(p.lat+dy,p.lon+dx)))
-            return {...p,distance:Math.round(6371*d3.geoDistance([origin.lon,origin.lat],[p.lon,p.lat]))};
-        }
-      }
-    }
-    let autoPoint;
-    if(n===25)window.addEventListener("atlas-land-ready",()=>{oceanSelect.dataset.place="";draw();},{once:true});
-    function oceanPoint(){
-      if(oceanSelect.dataset.place!==city.lat+","+city.lon){
-        oceanSelect.dataset.place=city.lat+","+city.lon;
-        const format=p=>Math.abs(p.lat).toFixed(3)+"°"+(p.lat<0?"S":"N")+" "+Math.abs(p.lon).toFixed(3)+"°"+(p.lon<0?"W":"E");
-        oceanSelect.replaceChildren();
-        autoPoint=AtlasMap.ocean(city.lat,city.lon)?city:WorldAtlas.land(city.lat,city.lon)!==null?offshore(city):null;
-        if(autoPoint){
-          const xy=[autoPoint.lon,autoPoint.lat];
-          const sea=marineAreas.find(([,shape])=>d3.geoContains(shape,xy)!==(d3.geoArea(shape)>2*Math.PI))?.[0]||"Open ocean";
-          autoPoint={...autoPoint,name:sea};
-          oceanSelect.add(new Option(sea+" · "+format(autoPoint),"auto"));
-        }
-        else oceanSelect.add(new Option("Select ocean reference","auto"));
-        oceans.forEach((p,i)=>oceanSelect.add(new Option(p.name+" · "+format(p),String(i))));
-      }
-      const automatic=oceanSelect.value==="auto";
-      oceanDistance.textContent=automatic&&autoPoint?.distance
-        ?"About "+autoPoint.distance.toLocaleString("en-US")+" km from "+(city.shortName||city.name.split(/ · |, /)[0]):"";
-      return automatic?autoPoint:oceans[+oceanSelect.value];
-    }
     async function draw(force=false,network=false){
       if(!city||host.closest("[hidden]"))return;
-      const point=n===25?oceanPoint():city;
+      const point=n===25?oceans[oceanSelect.selectedIndex]:city;
       if(!point){++version;controller?.abort();key="";conceal();status.textContent="Choose an ocean point for sea surface temperature.";return;}
       const o=settings(),loc=point.lat+","+point.lon;
       const next=[loc,city.lat,city.lon,time,n,JSON.stringify(o)].join("/"),hourly=(n===2||(n>=7&&n<=12))?record?.hourly:null;
