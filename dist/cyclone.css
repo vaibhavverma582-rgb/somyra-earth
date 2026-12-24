@@ -132,11 +132,12 @@ border:1px solid var(--edge);border-radius:16px;background:var(--surface);box-sh
 #cyclone [data-cards] b,#cyclone [data-class]{font-size:12px;text-align:center;border-radius:20px;color:white;padding:6px 12px;background:var(--hot);max-width:150px;overflow-wrap:anywhere}
 #cyclone [data-cards] button:not([aria-pressed=true]) b{background:#ca4059}
 #cyclone .cy-info{flex:1}
-#cyclone .cy-title{display:flex;align-items:center;gap:9px}
-#cyclone .cy-title h3{font-size:clamp(21px,2vw,32px);font-weight:800;margin:0;letter-spacing:-.04em}
+#cyclone .cy-title{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+#cyclone .cy-title h3{flex:1 1 130px;min-width:0;font-size:clamp(21px,2vw,32px);font-weight:800;margin:0;letter-spacing:-.04em}
 #cyclone .cy-title .cy-icon{width:43px;height:43px;color:#4d61ed}
 #cyclone [data-state]{margin-left:auto;font-size:13px;border-radius:22px;padding:5px 10px;color:var(--green);font-weight:700;background:color-mix(in srgb,var(--green) 9%,transparent);border:1px solid color-mix(in srgb,var(--green) 35%,transparent)}
-#cyclone [data-state]::before{content:"";display:inline-block;background:currentColor;width:8px;height:8px;border-radius:50%;margin-right:6px}
+#cyclone [data-state]:not([hidden]){display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap;line-height:1.4}
+#cyclone [data-state]::before{content:"";flex:none;background:currentColor;width:8px;height:8px;border-radius:50%}
 html[data-theme] #cyclone .cy-info [data-meta]{font-size:17px;font-weight:750;color:var(--ink);margin:4px 0 0}
 #cyclone .cy-info [data-source]{font-size:12px}
 #cyclone .cy-class{display:flex;align-items:center;justify-content:space-between;margin:12px 0 9px;border-radius:10px;padding:9px 12px;background:var(--wash);font-size:14px;gap:8px}
