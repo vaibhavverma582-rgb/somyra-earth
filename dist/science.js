@@ -183,10 +183,28 @@ const AtlasScience=(()=>{
         async function subset([from,to]){
           const query=new URLSearchParams(params);query.set("time_start",from);query.set("time_end",to);
           const url=(location.protocol==="file:"?"http://127.0.0.1:8767":"")+"/grids/oisst/"+year+"?"+query;
-          const response=await fetch(url,{signal:AbortSignal.any([o.signal,AbortSignal.timeout(35000)])});
-          requireData(response.ok,"NOAA SST subset unavailable for "+from.slice(0,10)+".");
-          const csv=await response.text();checkedAt(o.signal,Date.now());requireData(csv.startsWith("time,station,"),"The NOAA grid relay is unavailable.");
-          return csv.trim().split(/\r?\n/).slice(1);
+          const origin=location.protocol==="https:"?location.origin:"https://somyra-earth.vercel.app";
+          const backup=origin+"/api/oisst?"+new URLSearchParams({lat:city.lat,lon:city.lon,start:from.slice(0,10),end:to.slice(0,10)});
+          const stop=new AbortController();
+          const signal=AbortSignal.any([o.signal,stop.signal,AbortSignal.timeout(20000)]);
+          async function readRows(endpoint){
+            const response=await fetch(endpoint,{signal,cache:o.network?"reload":"default"});
+            requireData(response.ok,"NOAA SST subset unavailable.");
+            const csv=(await response.text()).trim();
+            const units=csv.startsWith("time,zlev,latitude,longitude,anom");
+            requireData(units||csv.startsWith("time,station,"),"Invalid OISST data.");
+            const rows=csv.split(/\r?\n/).slice(units?2:1);
+            requireData(rows.some(row=>{
+              const v=row.split(",").at(-1).trim();
+              return v&&Math.abs(Number(v))<100;
+            }),"No observations for this ocean point.");
+            return rows;
+          }
+          try{
+            const rows=await Promise.any([readRows(url),readRows(backup)]);
+            checkedAt(o.signal,Date.now());
+            return rows;
+          }finally{stop.abort();}
         }
         for(let i=0;i<parts.length;i+=2){
           const batch=parts.slice(i,i+2);
@@ -202,7 +220,7 @@ const AtlasScience=(()=>{
               const cells=row.split(","),v=cells.at(-1)?.trim();x.push(cells[0]);y.push(v&&finite(Number(v))&&Math.abs(Number(v))<100?Number(v):null);
             }
           }
-          if(!successfulParts&&failedParts>=4)throw Error("NOAA SST subset unavailable for "+start+".");
+          if(!successfulParts&&failedParts>=2)throw Error("NOAA SST subset unavailable for "+start+".");
         }
         params.set("accept","netcdf");files.push({year,url:"https://psl.noaa.gov/thredds/ncss/grid/Datasets/noaa.oisst.v2.highres/sst.day.anom."+year+".nc?"+params});
       }

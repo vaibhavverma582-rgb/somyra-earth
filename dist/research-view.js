@@ -142,7 +142,7 @@ const ResearchView=(()=>{
       q(".use-station").hidden=n<17||n>19||!imports.has(city.lat+","+city.lon);
     }
     // SST is ocean-only. Reference points never change the dashboard location.
-    let oceanSelect;
+    let oceanSelect,oceanDistance;
     const oceans=[
       ["Arabian Sea",15.125,65.125],["Bay of Bengal",15.125,88.125],
       ["South Indian Ocean",-15.125,75.125],["North Atlantic",25.125,-45.125],
@@ -154,7 +154,9 @@ const ResearchView=(()=>{
       oceanSelect=document.createElement("select");
       oceanSelect.style.maxWidth="100%";
       label.append(oceanSelect);
-      display.before(label);
+      oceanDistance=document.createElement("small");
+      oceanDistance.style.display="block";
+      display.before(label,oceanDistance);
       oceanSelect.onchange=()=>draw(true);
       q(".zone").value="UTC";
     }
@@ -170,7 +172,7 @@ const ResearchView=(()=>{
           const p={lat:Math.floor(y/rad*4)/4+.125,lon:Math.floor(((x+540)%360-180)*4)/4+.125};
           if(Math.abs(p.lat)>89||!AtlasMap.ocean(p.lat,p.lon))continue;
           if([[-.5,0],[.5,0],[0,-.5],[0,.5]].every(([dy,dx])=>AtlasMap.ocean(p.lat+dy,p.lon+dx)))
-            return {...p,name:"Offshore reference",distance:Math.round(6371*arc)};
+            return {...p,distance:Math.round(6371*d3.geoDistance([origin.lon,origin.lat],[p.lon,p.lat]))};
         }
       }
     }
@@ -182,11 +184,19 @@ const ResearchView=(()=>{
         const format=p=>Math.abs(p.lat).toFixed(3)+"°"+(p.lat<0?"S":"N")+" "+Math.abs(p.lon).toFixed(3)+"°"+(p.lon<0?"W":"E");
         oceanSelect.replaceChildren();
         autoPoint=AtlasMap.ocean(city.lat,city.lon)?city:WorldAtlas.land(city.lat,city.lon)!==null?offshore(city):null;
-        if(autoPoint)oceanSelect.add(new Option((autoPoint===city?"Map point":"Offshore ~"+autoPoint.distance+" km")+" · "+format(autoPoint),"auto"));
+        if(autoPoint){
+          const xy=[autoPoint.lon,autoPoint.lat];
+          const sea=marineAreas.find(([,shape])=>d3.geoContains(shape,xy)!==(d3.geoArea(shape)>2*Math.PI))?.[0]||"Open ocean";
+          autoPoint={...autoPoint,name:sea};
+          oceanSelect.add(new Option(sea+" · "+format(autoPoint)+" (auto)","auto"));
+        }
         else oceanSelect.add(new Option("Select ocean reference","auto"));
         oceans.forEach((p,i)=>oceanSelect.add(new Option(p.name+" · "+format(p),String(i))));
       }
-      return oceanSelect.value==="auto"?autoPoint:oceans[+oceanSelect.value];
+      const automatic=oceanSelect.value==="auto";
+      oceanDistance.textContent=automatic&&autoPoint?.distance
+        ?"About "+autoPoint.distance.toLocaleString("en-US")+" km from "+(city.shortName||city.name.split(/ · |, /)[0]):"";
+      return automatic?autoPoint:oceans[+oceanSelect.value];
     }
     async function draw(force=false,network=false){
       if(!city||host.closest("[hidden]"))return;
@@ -279,7 +289,14 @@ const ResearchView=(()=>{
         if(result.summaryUnit&&stats.children.length){const units=document.createElement("small");units.textContent="Values in "+result.summaryUnit+" · variance in squared units";stats.append(units);}
         q(".netcdf").replaceChildren();for(const f of result.files||[]){if(!/^https:\/\//i.test(f.url))continue;const a=document.createElement("a");a.href=f.url;a.textContent="NetCDF "+f.year;a.target="_blank";a.rel="noopener";q(".netcdf").append(a);}
       }catch(e){if(seq!==version)return;updated=Date.now();if(current?.key===key&&display.contains(current.plot)){current.meta.stale=true;current.plot.hidden=false;actions.hidden=false;png.disabled=false;showMeta(current.result,current.meta,true);status.append(document.createTextNode(" "+e.message));}
-        else{conceal();status.textContent=point.name+" · "+(e.message||"Research data unavailable.");}}
+        else{
+          conceal();status.textContent=point.name+" · "+(e.message||"Research data unavailable.");
+          if(n===25){
+            const retry=document.createElement("button");
+            retry.type="button";retry.textContent="Retry SST";retry.onclick=()=>draw(true,true);
+            status.append(" ",retry);
+          }
+        }}
     }
     function schedule(){++version;controller?.abort();conceal();clearTimeout(timer);timer=setTimeout(()=>draw(true),100);}
     if(climateIds.includes(n)){
