@@ -32,10 +32,18 @@ const StormWeather = (() => {
       const controller=new AbortController();
       job={controller,users:0};
       job.task=(async()=>{
-        const response=await fetch(src,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(7500)])});
-        if(!response.ok || !response.headers.get('content-type')?.startsWith('image/'))throw Error('Imagery tile unavailable');
-        const data=await response.arrayBuffer();
-        if(!data.byteLength)throw Error('Empty imagery tile');
+        async function download(url,timeout){
+          const response=await fetch(url,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(timeout)])});
+          if(!response.ok || !response.headers.get('content-type')?.startsWith('image/'))throw Error('Imagery tile unavailable');
+          const bytes=await response.arrayBuffer();
+          if(!bytes.byteLength)throw Error('Empty imagery tile');
+          return bytes;
+        }
+        const relay=location.protocol==='https:' && src.startsWith(api+'image?');
+        const data=relay?await download('/observations/satellite-tile'+new URL(src).search,12000).catch(()=>{
+          controller.signal.throwIfAborted();
+          return download(src,30000);
+        }):await download(src,30000);
         remember(src,data);
         return data;
       })().finally(()=>{if(pendingTiles.get(src)===job)pendingTiles.delete(src);});
@@ -83,20 +91,22 @@ const StormWeather = (() => {
   function loadEarth(){
     if(!earthImage){
       const image=new Image();
-      image.src="earth-blue-marble.jpg";
+      image.crossOrigin="anonymous";
+      image.src=(location.protocol==="file:"?"http://127.0.0.1:8767/":"")+"earth-blue-marble.jpg";
       earthImage=image.decode().then(()=>image).catch(error=>{earthImage=null;throw error;});
     }
     return earthImage;
   }
-  async function earthTile({url},{signal}){
+  async function cloudTile({url},{signal}){
     const src=url.replace('stormearth://','https://');
     if(!src.startsWith(api+'image?products=globalir&'))throw Error('Invalid Earth imagery');
-    const query=new URL(src).searchParams;
-    const [x,y,z]=['x','y','z'].map(key=>Number(query.get(key)));
-    const [earth,data]=await Promise.all([loadEarth(),fetchTile(src,signal).catch(()=>{
+    // Avoid queuing intermediate tiles during animated storm fitting.
+    await new Promise(done=>setTimeout(done,300));
+    signal.throwIfAborted();
+    const data=await fetchTile(src,signal).catch(()=>{
       signal.throwIfAborted();
       return parentTile(src,signal);
-    })]);
+    });
     signal.throwIfAborted();
     const tile=document.createElement('canvas');
     tile.width=tile.height=256;
@@ -112,7 +122,17 @@ const StormWeather = (() => {
       pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=255;
     }
     ctx.putImageData(pixels,0,0);
-    ctx.globalCompositeOperation='destination-over';
+    const blob=await new Promise(done=>tile.toBlob(done));
+    return {data:await blob.arrayBuffer()};
+  }
+  async function earthTile({url},{signal}){
+    const query=new URL(url).searchParams;
+    const [x,y,z]=['x','y','z'].map(key=>Number(query.get(key)));
+    const earth=await loadEarth();
+    signal.throwIfAborted();
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=256;
+    const ctx=tile.getContext('2d');
     const n=2**z,width=earth.width/n;
     const row=j=>earth.height*(.5-Math.atan(Math.sinh(Math.PI*(1-2*(y+j/256)/n)))/Math.PI);
     let top=row(0);
@@ -138,7 +158,8 @@ const StormWeather = (() => {
         return Promise.any([exact(),parentTile(src,signal)]);
       }
     });
-    maplibregl.addProtocol('stormearth',earthTile);
+    maplibregl.addProtocol('stormearth',cloudTile);
+    maplibregl.addProtocol('stormbase',earthTile);
     protocolInstalled=true;
   }
   const stamp=t=>new Date(t).toISOString().slice(0,16).replace('T',' ')+' UTC';
@@ -328,8 +349,20 @@ const StormWeather = (() => {
       status.textContent='Infrared tiles unavailable. Checking again in 30 seconds.';
       clearTimeout(timer);timer=setTimeout(()=>update(true),30000);
     });
-    let recovery,attempts=0;
+    let recovery,attempts=0,cloudReady=false;
+    const liveText='Clouds from RealEarth satellite observations · NASA Blue Marble basemap · Checked every 5 minutes. Cold surfaces can also appear white.';
+    map.on('sourcedata',event=>{
+      if(event.sourceId!=='storm-earth'||!event.isSourceLoaded||event.tile?.state!=='loaded'||imagery.value!=='earth')return;
+      cloudReady=true;
+      if(!recovery)status.textContent=liveText;
+    });
     async function showEarth(token){
+      if(!map.getSource('storm-base')){
+        map.addSource('storm-base',{type:'raster',tiles:['stormbase://earth/?x={x}&y={y}&z={z}'],tileSize:256,maxzoom:4,attribution:'NASA Blue Marble'});
+        map.addLayer({id:'storm-base',type:'raster',source:'storm-base',paint:{'raster-opacity':opacity,'raster-fade-duration':0}},'shore-halo');
+        if(!stormPoint)await new Promise(done=>setTimeout(done,2200));
+        if(token!==generation)return;
+      }
       const frame=await resolve('earth');
       if(token!==generation)return;
       const time=frame.times.findLast(t=>t<=Date.now() && Date.now()-t<=2*3600000);
@@ -337,19 +370,26 @@ const StormWeather = (() => {
       const tiles=[frame.tileAt(time).replace('stormtile://','stormearth://')];
       const id='storm-earth';
       if(!map.getSource(id)){
-        map.addSource(id,{type:'raster',tiles,tileSize:256,maxzoom:frame.maxzoom,attribution:'NASA Blue Marble · UW–Madison SSEC RealEarth'});
+        // Request fewer simultaneous tiles while the map fits the storm.
+        map.addSource(id,{type:'raster',tiles,tileSize:512,maxzoom:frame.maxzoom,attribution:'UW–Madison SSEC RealEarth'});
         map.addLayer({id,type:'raster',source:id,paint:{'raster-opacity':opacity,'raster-fade-duration':0}},'shore-halo');
-      }else if(active?.time!==time)map.getSource(id).setTiles(tiles);
+      }else if(active?.time!==time){
+        cloudReady=false;
+        map.getSource(id).setTiles(tiles);
+      }
       active={key:'earth',time};
       const title=document.createElement('strong');
       title.textContent=fields.earth.name+' · '+stamp(time)+' · '+new Date(time+19800000).toISOString().slice(11,16)+' IST';
       legend.replaceChildren(title);
-      status.textContent='Clouds from RealEarth satellite observations · NASA Blue Marble basemap · Checked every 5 minutes. Cold surfaces can also appear white.';
+      status.textContent=cloudReady?liveText:'Loading satellite clouds over the NASA Blue Marble basemap…';
       title.title='Clouds are derived from infrared observations over a static Earth image.';
     }
     function clear(){
       if(map.getLayer('storm-earth'))map.removeLayer('storm-earth');
       if(map.getSource('storm-earth'))map.removeSource('storm-earth');
+      if(map.getLayer('storm-base'))map.removeLayer('storm-base');
+      if(map.getSource('storm-base'))map.removeSource('storm-base');
+      cloudReady=false;
       attempts=0;clearTimeout(recovery);recovery=null;
       frameKey.hidden=true;playback.reset();
       active=null;legend.replaceChildren();
@@ -395,12 +435,11 @@ const StormWeather = (() => {
         status.textContent='Some tiles remain unavailable.';
         return;
       }
-      const message=status.textContent;
       status.textContent='Some tiles unavailable. Retrying…';
       recovery=setTimeout(()=>{
         recovery=null;
         if(source!==map.getSource(e.sourceId))return;
-        status.textContent=message;
+        status.textContent=cloudReady?liveText:'Retrying satellite clouds…';
         source.setTiles(source.tiles);
       },10000*2**attempts++);
     });
@@ -438,22 +477,13 @@ const StormWeather = (() => {
       opacity=value;
       playback.opacity(value);
       if(map.getLayer('storm-earth'))map.setPaintProperty('storm-earth','raster-opacity',value);
+      if(map.getLayer('storm-base'))map.setPaintProperty('storm-base','raster-opacity',value);
     };
     return position;
   }
   function prepare(){
     loadEarth().catch(()=>{});
-    if(canWarm()&&!/3g/.test(navigator.connection?.effectiveType||"")){
-      resolve("earth").then(frame=>{
-        if(Date.now()-frame.time>7200000||frame.time>Date.now()||!canWarm())return;
-        // Initial world view uses four level-one tiles. Reuse exact observation URLs.
-        const template=frame.tileAt(frame.time).replace("stormtile://","https://");
-        for(const x of [0,1])for(const y of [0,1]){
-          const src=template.replace("{z}",1).replace("{x}",x).replace("{y}",y);
-          fetchTile(src,AbortSignal.timeout(8000)).catch(()=>{});
-        }
-      }).catch(()=>{});
-    }
+    // Let MapLibre request just the visible tiles after the advisory sets the view.
     return compositeTimes();
   }
   return {mount,prepare};
