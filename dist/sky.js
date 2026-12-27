@@ -24,7 +24,7 @@ const Sky=(()=>{
   function condition(code,night=false,visibility,humidity,station){
     if(station?.sky){
       const {type,label}=station.sky;
-      return {type:night&&type==="sun"?"moon":type,night,label:label==="Fog"?"Fog nearby":label};
+      return {type:night&&type==="sun"?"moon":type,night,label};
     }
     if(code===45||code===48)return {type:"fog",night,label:fogLabel(visibility)};
     if((code==null||code<=3)&&Number.isFinite(visibility)&&visibility>=0&&visibility<3000){
@@ -56,8 +56,8 @@ const Sky=(()=>{
     if(type==="sun"||type==="moon")svg.innerHTML=disc;
     else if(type==="partly")svg.innerHTML='<g transform="scale(.68)">'+disc+'</g><g transform="translate(6 21) scale(.9)">'+cloud+'</g>';
     else{
-      const y=type==="cloud"?10:type==="fog"?-7:0;
-      svg.innerHTML='<g transform="translate(0 '+y+')">'+cloud+'</g>'+(marks[type]||"");
+      const y=type==="cloud"?10:0;
+      svg.innerHTML='<g transform="'+(type==="fog"?"translate(5 0) scale(.84)":"translate(0 "+y+")")+'">'+cloud+'</g>'+(marks[type]||"");
     }
     return svg;
   }

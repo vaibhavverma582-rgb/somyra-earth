@@ -150,7 +150,7 @@ async function run(){
     forecast.current.weather_code=1;
     forecast.current.visibility=2480;
     await page.reload();
-    await page.waitForFunction(()=>document.getElementById("mainLabel").textContent==="Fog nearby");
+    await page.waitForFunction(()=>document.getElementById("mainLabel").textContent==="Fog");
     await checkIcon("fog");
     assert.equal(await visibility.textContent(),"300 m");
     assert.match(await text("fogReport"),/Moderate fog.*Safdarjung.*VIDD/);
@@ -159,6 +159,14 @@ async function run(){
     assert.match(await text("conditions"),/100.*Derived.*1.9.*1018.*QNH.*Model/);
     assert.match(await text("metrics"),/VRB.*Obscured/);
     assert.equal(await page.locator("#hours button:first-child .fog").count(),1);
+    for(const selector of ["#weatherIcon svg","#hours button:first-child svg"]){
+      const icon=page.locator(selector);
+      assert.equal(await icon.getAttribute("aria-label"),"Fog");
+      assert.ok(await icon.evaluate(svg=>{
+        const box=svg.getBBox();
+        return box.x>=2&&box.y>=2&&box.x+box.width<=62&&box.y+box.height<=62;
+      }),"Fog artwork including stroke fits within the viewBox");
+    }
     assert.equal(await page.locator("#hours button").nth(2).locator(".rain").count(),1);
     assert.equal(await page.evaluate(()=>Sky.condition(61,false,100,98,{}).type),"rain");
     assert.deepEqual(await page.evaluate(()=>[49,50,150,200,300,500].map(Sky.fogLabel)),["Very dense fog","Dense fog","Dense fog","Moderate fog","Moderate fog","Shallow fog"]);
