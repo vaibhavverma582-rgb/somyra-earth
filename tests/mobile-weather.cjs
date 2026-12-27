@@ -153,7 +153,8 @@ async function run(){
     await page.waitForFunction(()=>document.getElementById("mainLabel").textContent==="Fog");
     await checkIcon("fog");
     assert.equal(await visibility.textContent(),"300 m");
-    assert.match(await text("fogReport"),/Moderate fog.*Safdarjung.*VIDD/);
+    assert.equal(await page.locator("#fogReport").count(),0);
+    assert.match(await page.locator("#date").getAttribute("title"),/Moderate fog.*Safdarjung.*VIDD/);
     assert.equal(await text("mainValue"),"17");
     assert.equal(await page.locator("#hours button:first-child strong").textContent(),"17°");
     assert.match(await text("conditions"),/100.*Derived.*1.9.*1018.*QNH.*Model/);
@@ -178,7 +179,7 @@ async function run(){
     assert.match(await text("metrics"),/0 km.*Broken/);
     stations=[{...station,obsTime:station.obsTime-3600},{...station,lat:29.3}];
     await page.evaluate(()=>updateStation(city,records.get(city.id)));
-    await page.waitForFunction(()=>document.getElementById("fogReport").textContent==="");
+    await page.waitForFunction(()=>document.getElementById("mainLabel").textContent==="Low visibility");
     assert.equal(await text("mainLabel"),"Low visibility");
     assert.equal(await visibility.textContent(),"2.5 km");
     assert.deepEqual(errors,[]);

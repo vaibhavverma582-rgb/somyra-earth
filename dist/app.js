@@ -397,7 +397,6 @@ function render(){
     el("mainUnit").hidden=!Number.isFinite(temp);
     const cond=conditionAt(h,time);
     const station=stationAt(time);
-    const report=el("fogReport");
     const observed=station?atlasClock(new Date(station.at+19800000).toISOString())+" IST":"";
     const fog=station?.sky?.label==="Fog";
     const note=station?(fog?Sky.fogLabel(station.metres)+" · ":"")+station.name+
@@ -407,7 +406,6 @@ function render(){
       el("date").textContent="Observed "+observed;
       el("date").title=note;
     }
-    if(report.textContent!==note)report.textContent=note;
     renderMapPoint(r,h,temp,cond);
     el("mainLabel").textContent=(cond.type||Number.isFinite(temp))?cond.label:"Hourly air temperature";
     el("weatherIcon").replaceChildren(Sky.icon(cond));
