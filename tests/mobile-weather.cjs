@@ -159,9 +159,11 @@ async function run(){
     assert.match(await page.locator("#date").getAttribute("title"),/Moderate fog.*Safdarjung.*VIDD/);
     assert.equal(await text("mainValue"),"17");
     assert.equal(await page.locator("#hours button:first-child strong").textContent(),"17°");
-    assert.match(await text("conditions"),/100.*Derived.*1.9.*VRB.*1018.*QNH/);
+    assert.match(await text("conditions"),/100.*1[.]9.*1018/);
     assert.doesNotMatch(await text("conditions")+await text("source"),/VIDD|ModelLow/);
-    assert.match(await text("metrics"),/VRB.*Obscured/);
+    assert.equal(await page.locator("#conditions small").count(),0);
+    assert.doesNotMatch(await text("metrics"),/VRB/);
+    assert.match(await text("metrics"),/1[.]9 km.*Obscured/);
     assert.equal(await page.locator("#hours button:first-child .fog").count(),1);
     for(const selector of ["#weatherIcon svg","#hours button:first-child svg"]){
       const icon=page.locator(selector);

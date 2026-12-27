@@ -425,16 +425,7 @@ function render(){
         }
         if(value.textContent==="Unavailable")value.classList.add("unavailable");
         waiting(value,!Number.isFinite(v)&&r.pending?.has("hourly"));tile.append(caption,value);
-        if(station){
-          const model=station.readings[key]==null;
-          tile.title=model?"Open-Meteo model":station.name;
-          const detail=model?(key==="uv_index"?"":"Model"):key==="humidity"?"Derived":key==="msl"?"QNH":"";
-          if(detail){
-            const source=document.createElement("small");
-            source.textContent=detail;
-            tile.append(source);
-          }
-        }
+        if(station)tile.title=station.readings[key]==null?"Open-Meteo model":station.name;
         return tile;
       }));
     }

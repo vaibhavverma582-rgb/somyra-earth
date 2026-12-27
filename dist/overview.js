@@ -67,19 +67,12 @@ const Overview=(()=>{
     get("geoInfo").textContent=coord(city.lat,"N","S")+", "+coord(city.lon,"E","W")+
       (valid(h?.elevation)?"   |   Elev. "+Math.round(h.elevation)+" m":"")+"   |   IST (UTC+5:30)";
     const current=k=>read(h,k,time),direction=current("wind_direction_10m");
-    const compass=station?.variable?"VRB":valid(direction)?"N NE E SE S SW W NW".split(" ")[Math.round(direction/45)%8]:"";
+    const compass=!station?.variable&&valid(direction)?"N NE E SE S SW W NW".split(" ")[Math.round(direction/45)%8]:"";
     const metric=(n,u)=>valid(n)?Number(n.toFixed(1))+" "+u:"—";
     const range=valid(d?.temp)&&valid(d?.low)?d.temp-d.low:null;
     get("metrics").replaceChildren(pair("Day high",metric(d?.temp,"°C")),pair("Night low",metric(d?.low,"°C")),
       pair("Daily range",metric(range,"°C")),pair(station?"Day precip.":"Precipitation",metric(d?.rain,"mm")),
-      pair(station&&station.readings.wind==null?"Model wind":"Wind",metric(current("wind"),"km/h")+" "+compass),pair(station&&!station.clouds?"Model cloud":"Cloud cover",station?.clouds||metric(current("cloud"),"%")));
-    const i=h?.time.indexOf(time), prev=h?.pressure_msl?.[i-3], pressure=current("msl"),uv=current("uv_index");
-    const delta=station?.readings.msl==null&&valid(prev)&&valid(pressure)?pressure-prev:null;
-    const notes=["",compass,valid(delta)?(delta>0?"+":"")+delta.toFixed(1)+" hPa (3h)":"",
-      valid(uv)?uv<3?"Low":uv<6?"Moderate":uv<8?"High":uv<11?"Very high":"Extreme":""];
-    [...get("conditions").children].forEach((tile,j)=>{
-      if(notes[j]){const note=document.createElement("small");note.textContent=notes[j];tile.append(note);}
-    });
+      pair(station&&station.readings.wind==null?"Model wind":"Wind",metric(current("wind"),"km/h")+(compass?" "+compass:"")),pair(station&&!station.clouds?"Model cloud":"Cloud cover",station?.clouds||metric(current("cloud"),"%")));
     const scale=get("airScale"),aq=air?.value;
     scale.classList.toggle("empty",!valid(aq));
     if(valid(aq)){
