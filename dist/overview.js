@@ -70,9 +70,13 @@ const Overview=(()=>{
     const compass=!station?.variable&&valid(direction)?"N NE E SE S SW W NW".split(" ")[Math.round(direction/45)%8]:"";
     const metric=(n,u)=>valid(n)?Number(n.toFixed(1))+" "+u:"—";
     const range=valid(d?.temp)&&valid(d?.low)?d.temp-d.low:null;
+    const cloud=current("cloud");
+    const hasCloud=valid(cloud)&&cloud>=0&&cloud<=100;
+    const cloudCard=pair("Cloud cover",station?.clouds||(hasCloud?metric(cloud,"%"):"—"));
+    cloudCard.title=station?.clouds?station.name:!hasCloud?"Cloud cover unavailable":"Open-Meteo cloud cover estimate";
     get("metrics").replaceChildren(pair("Day high",metric(d?.temp,"°C")),pair("Night low",metric(d?.low,"°C")),
       pair("Daily range",metric(range,"°C")),pair(station?"Day precip.":"Precipitation",metric(d?.rain,"mm")),
-      pair(station&&station.readings.wind==null?"Model wind":"Wind",metric(current("wind"),"km/h")+(compass?" "+compass:"")),pair(station&&!station.clouds?"Model cloud":"Cloud cover",station?.clouds||metric(current("cloud"),"%")));
+      pair(station&&station.readings.wind==null?"Model wind":"Wind",metric(current("wind"),"km/h")+(compass?" "+compass:"")),cloudCard);
     const scale=get("airScale"),aq=air?.value;
     scale.classList.toggle("empty",!valid(aq));
     if(valid(aq)){

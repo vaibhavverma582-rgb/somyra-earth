@@ -148,6 +148,7 @@ async function run(){
     const station={icaoId:"VIDD",name:"New Delhi/Safdarjung, DL, IN",lat:28.583,lon:77.211,
       temp:17,dewp:17,wdir:"VRB",wspd:1,altim:1018,cover:"OVX",obsTime:Date.parse(day+"T18:30:00+05:30")/1000,wxString:"FG",visib:.19,
       rawOb:"METAR VIDD 231300Z VRB01KT 0300 FG VV/// 17/17 Q1018 TEMPO 0150 FG"};
+    forecast.current.cloud_cover=17;
     stations=[station];
     forecast.current.weather_code=1;
     forecast.current.visibility=2480;
@@ -163,7 +164,8 @@ async function run(){
     assert.doesNotMatch(await text("conditions")+await text("source"),/VIDD|ModelLow/);
     assert.equal(await page.locator("#conditions small").count(),0);
     assert.doesNotMatch(await text("metrics"),/VRB/);
-    assert.match(await text("metrics"),/1[.]9 km.*Obscured/);
+    assert.match(await text("metrics"),/1[.]9 km.*Cloud cover17 %/);
+    assert.match(await page.locator("#metrics > div:last-child").getAttribute("title"),/Open-Meteo/);
     assert.equal(await page.locator("#hours button:first-child .fog").count(),1);
     for(const selector of ["#weatherIcon svg","#hours button:first-child svg"]){
       const icon=page.locator(selector);

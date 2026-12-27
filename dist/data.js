@@ -313,7 +313,7 @@ function atlasInstantStamp(date) {
       clouds?{type:cover==="SCT"||cover==="FEW"?"partly":cover==="BKN"||cover==="OVC"||cover==="VV"||cover==="OVX"?"cloud":"sun",
         label:({FEW:"Few clouds",SCT:"Partly cloudy",BKN:"Mostly cloudy",OVC:"Overcast",VV:"Sky obscured",OVX:"Sky obscured",NSC:"No significant clouds",NCD:"No clouds detected"})[cover]||(cavok?"CAVOK":"Clear")}:null;
     const name=(row.name||"").split(",")[0].split("/").pop()||row.icaoId;
-    return {at,km:Math.round(km),metres,name,id:row.icaoId,readings,sky,clouds,variable:row.wdir==="VRB",
+    return {at,km:Math.round(km),metres,name,id:row.icaoId,readings,sky,clouds:clouds==="Obscured"?null:clouds,variable:row.wdir==="VRB",
       prefix:lower||(!metric&&miles?.[2])?"≥":metric?.[1]==="0000"?"<":""};
   }
   async function stationObservation(city){
