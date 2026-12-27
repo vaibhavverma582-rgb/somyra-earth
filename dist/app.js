@@ -410,7 +410,7 @@ function render(){
     el("mainLabel").textContent=(cond.type||Number.isFinite(temp))?cond.label:"Hourly air temperature";
     el("weatherIcon").replaceChildren(Sky.icon(cond));
     const feels=read(h,"apparent_temperature");
-    el("feels").textContent=Number.isFinite(feels)?(station?"Model feels like ":"Feels like ")+Math.round(feels)+"°C":"";
+    el("feels").textContent=Number.isFinite(feels)?"Feels like "+Math.round(feels)+"°C":"";
     if(!hourColumn.hidden){
       const stats=[["Humidity","humidity","%"],["Wind speed","wind","km/h"],["Pressure","msl","hPa"],["UV index","uv_index",""],["Visibility","visibility","m"]];
       el("conditions").replaceChildren(...stats.map(([label,key,unit])=>{
