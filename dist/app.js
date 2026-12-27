@@ -425,10 +425,14 @@ function render(){
         if(value.textContent==="Unavailable")value.classList.add("unavailable");
         waiting(value,!Number.isFinite(v)&&r.pending?.has("hourly"));tile.append(caption,value);
         if(station){
-          const source=document.createElement("small");
-          source.textContent=station.readings[key]==null?"Model":station.id+
-            (key==="humidity"?" · Derived":key==="msl"?" · QNH":"");
-          tile.append(source);
+          const model=station.readings[key]==null;
+          tile.title=model?"Open-Meteo model":station.name;
+          const detail=model?(key==="uv_index"?"":"Model"):key==="humidity"?"Derived":key==="msl"?"QNH":"";
+          if(detail){
+            const source=document.createElement("small");
+            source.textContent=detail;
+            tile.append(source);
+          }
         }
         return tile;
       }));
@@ -456,7 +460,7 @@ function render(){
     if(wind>=40)alerts.push("Strong winds · "+format(wind,"km/h")+" at "+atlasClock(time));
     el("alerts").textContent=alerts.join("  •  ");
     el("source").textContent=r.errors?.hourly?(r.hourly?"Saved hourly data · Refresh unavailable":"Hourly refresh unavailable"):r.cached?"Cached hourly data · Open-Meteo":r.hourlyUpdated?"Hourly data · Open-Meteo":"Open-Meteo forecast";
-    if(station&&!r.errors?.hourly)el("source").textContent="Now · "+station.id+"   /   Forecast · Open-Meteo";
+    if(station&&!r.errors?.hourly)el("source").textContent="Now · "+station.name+"   /   Forecast · Open-Meteo";
     else if(time===istNow()&&r.hourly&&!r.errors?.hourly)el("source").textContent="Model estimate · Open-Meteo";
     const forecastLabel="Forecast for "+labelDate(day);
     const refreshedToday=refreshed && refreshed.startsWith(istNow().slice(0,10));
