@@ -172,6 +172,10 @@ html :is(#hours,#outlook) button:is([aria-pressed=true],:hover){border-color:#28
 [data-theme=dark] .sky-icon{--sky-cloud:#d8e5f5;--sky-edge:#b0c7e0;--sky-fog:#b2cadf}
 #pointWeather .sky-icon{font-size:1.5em;margin-right:.35em}
 #waveAlerts:empty{display:none}
+#fogReport:empty{display:none}
+#fogReport:not(:empty){font-size:13px;line-height:1.5;color:var(--ink);background:#719bb51c;border:1px solid var(--edge);border-left:3px solid #52a6d6;border-radius:10px;padding:9px 12px;margin:5px 0 10px}
+.grid #conditions .stat-visibility small{overflow-wrap:anywhere;font-size:11px}
+@media(max-width:1250px){.grid #conditions .stat-visibility:has(small){flex-wrap:wrap;gap:4px 10px}}
 #waveAlerts:not(:empty){margin:4px 0 10px;padding:9px 12px;font-size:12px;line-height:1.5;white-space:pre-line;border-radius:10px;border:1px solid;border-left-width:4px}
 #waveAlerts::first-line{font-size:14px;font-weight:650}
 #waveAlerts[data-kind=heat]{color:#993700;background:#fff0db}

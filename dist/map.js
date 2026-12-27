@@ -100,7 +100,7 @@ const AtlasMap = (() => {
     if(model)args.models=model;
     if(variables.includes("weather_code")){
       args.daily="weather_code,sunrise,sunset,daylight_duration,precipitation_probability_max,temperature_2m_max,temperature_2m_min,precipitation_sum";
-      args.current="weather_code,is_day,temperature_2m,apparent_temperature,cloud_cover,wind_speed_10m,wind_direction_10m,relative_humidity_2m,pressure_msl";
+      args.current="weather_code,is_day,temperature_2m,apparent_temperature,cloud_cover,wind_speed_10m,wind_direction_10m,relative_humidity_2m,pressure_msl,visibility";
     }
     const cacheKey=(sea?"marine:":"forecast:")+JSON.stringify(args);
     if(force)batches.delete(cacheKey);

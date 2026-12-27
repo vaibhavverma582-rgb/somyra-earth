@@ -17,7 +17,18 @@ const Sky=(()=>{
   register([85,86],"snow","Snow showers");
   register([95,97],"storm","Thunderstorm");
   register([96,99],"storm","Storm with hail");
-  function condition(code,night=false){
+  function fogLabel(m){
+    if(!Number.isFinite(m)||m<0)return "Fog";
+    return m<50?"Very dense fog":m<200?"Dense fog":m<500?"Moderate fog":m<1000?"Shallow fog":"Fog";
+  }
+  function condition(code,night=false,visibility,humidity,station){
+    if(station&&([0,1,2,3,45,48].includes(code)||code==null)){
+      return {type:"fog",night,label:"Fog nearby",station};
+    }
+    if(code===45||code===48)return {type:"fog",night,label:fogLabel(visibility)};
+    if((code==null||code<=3)&&Number.isFinite(visibility)&&visibility>=0&&visibility<3000){
+      return {type:"fog",night,label:visibility<1000&&humidity>=95?"Fog likely":"Low visibility"};
+    }
     if(code===0||code===1)return {type:night?"moon":"sun",night,
       label:code===1?"Mostly clear":night?"Clear night":"Sunny"};
     return {night,...(codes.get(code)||{type:"",label:"Condition unavailable"})};
@@ -60,5 +71,5 @@ const Sky=(()=>{
     if(low<=4)alerts.push({kind:"cold",text:"Cold wave risk · Low "+Number(low.toFixed(1))+"°C"});
     return alerts;
   }
-  return {condition,icon,risks};
+  return {condition,icon,risks,fogLabel};
 })();

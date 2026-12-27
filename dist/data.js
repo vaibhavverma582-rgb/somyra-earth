@@ -278,5 +278,36 @@ function atlasInstantStamp(date) {
       throw new Error("Missing AQI estimate");
     return {pollutants:current,value:Math.round(current.us_aqi),time:current.time};
   }
-  window.AtlasData = {cities, modelIds:Object.freeze(modelIds), snapshot, load, searchCities, airQuality};
+  // Prefer the nearest reporting station. Only the observed section of the
+  // METAR counts, not a forecast group or runway visual range.
+  function nearbyFog(rows,city,now=Date.now()){
+    const rad=Math.PI/180;
+    let nearest;
+    for(const row of rows){
+      const at=Number(row.obsTime)*1000;
+      if(!Number.isFinite(at)||at>now||now-at>=3600000||!Number.isFinite(row.lat)||!Number.isFinite(row.lon))continue;
+      const km=111.2*Math.hypot(row.lat-city.lat,(row.lon-city.lon)*Math.cos(city.lat*rad));
+      if(km>25||nearest&&(km>nearest.km||km===nearest.km&&at<=nearest.at))continue;
+      nearest={row,at,km};
+    }
+    if(!nearest)return null;
+    const {row,at,km}=nearest;
+    const observed=(row.rawOb||"").split(/\b(?:TEMPO|BECMG|NOSIG|RMK)\b/)[0];
+    if(!/(?:^|\s)(?:FZ|BC|PR|MI)?FG(?:\s|$)/.test(row.wxString||observed))return null;
+    const metric=observed.match(/\b(?:\d{3}|VRB)\d{2,3}(?:G\d+)?(?:KT|MPS)\s+(?:\d{3}V\d{3}\s+)?(\d{4})\b/);
+    const metres=metric?Number(metric[1]):row.visib!=null&&row.visib!==""?Math.round(Number(row.visib)*1609.344):NaN;
+    if(!Number.isFinite(metres)||metres<0||metres>=1000)return null;
+    const name=(row.name||"").split(",")[0].split("/").pop()||row.icaoId;
+    return {at,km:Math.round(km),metres,name,id:row.icaoId};
+  }
+  async function stationFog(city){
+    // Coarse bounding box avoids sending the exact device position to the station service.
+    const lat=Math.round(city.lat*10)/10,lon=Math.round(city.lon*10)/10;
+    const dx=Math.min(3,.3/Math.cos(lat*Math.PI/180));
+    const bbox=[Math.max(-90,lat-.3),Math.max(-180,lon-dx),Math.min(90,lat+.3),Math.min(180,lon+dx)].map(v=>v.toFixed(2)).join(",");
+    const url=(location.protocol==="file:"?"http://127.0.0.1:8767":"")+"/observations/metar";
+    const rows=await request(url,{bbox,format:"json"},8000);
+    return nearbyFog(rows,city);
+  }
+  window.AtlasData = {cities, modelIds:Object.freeze(modelIds), snapshot, load, searchCities, airQuality,stationFog};
 })();

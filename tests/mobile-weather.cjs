@@ -32,9 +32,11 @@ async function run(){
     const errors=[];
     page.on("pageerror",error=>{errors.push(error.message);console.error(error);});
     let result=null;
+    let stations=[];
     await page.route("**/*",route=>{
       const url=new URL(route.request().url());
       if(url.hostname==="somyra.test"){
+        if(url.pathname==="/observations/metar")return route.fulfill({json:stations});
         if(url.pathname.startsWith("/observations/location/")){
           return result?route.fulfill({json:result}):route.fulfill({status:502});
         }
@@ -141,6 +143,28 @@ async function run(){
     assert.equal(await page.evaluate(()=>Sky.risks({temp:null,low:null},undefined).length),0);
     assert.deepEqual(errors,[]);
     console.log("Noida, current fog and cold wave boundaries passed");
+    const station={icaoId:"VIDD",name:"New Delhi/Safdarjung, DL, IN",lat:28.583,lon:77.211,
+      obsTime:Date.parse(day+"T18:30:00+05:30")/1000,wxString:"FG",visib:.19,
+      rawOb:"METAR VIDD 231300Z VRB01KT 0300 FG VV/// 17/17 Q1018 TEMPO 0150 FG"};
+    stations=[station];
+    forecast.current.weather_code=1;
+    forecast.current.visibility=2480;
+    await page.reload();
+    await page.waitForFunction(()=>document.getElementById("mainLabel").textContent==="Fog nearby");
+    await checkIcon("fog");
+    assert.equal(await visibility.textContent(),"300 m");
+    assert.match(await text("fogReport"),/Moderate fog.*Safdarjung.*2.5 km/);
+    assert.equal(await page.locator("#hours button:first-child .fog").count(),1);
+    assert.equal(await page.locator("#hours button").nth(2).locator(".rain").count(),1);
+    assert.equal(await page.evaluate(()=>Sky.condition(61,false,100,98,{}).type),"rain");
+    assert.deepEqual(await page.evaluate(()=>[49,50,150,200,300,500].map(Sky.fogLabel)),["Very dense fog","Dense fog","Dense fog","Moderate fog","Moderate fog","Shallow fog"]);
+    stations=[{...station,obsTime:station.obsTime-3600},{...station,lat:29.3}];
+    await page.evaluate(()=>updateFog(city,records.get(city.id)));
+    await page.waitForFunction(()=>document.getElementById("fogReport").textContent==="");
+    assert.equal(await text("mainLabel"),"Low visibility");
+    assert.equal(await visibility.textContent(),"2.5 km");
+    assert.deepEqual(errors,[]);
+    console.log("Station fog, trend exclusion, visibility and expiry passed");
     await page.evaluate(()=>window.scrollTo(0,0));
     if(process.env.WEATHER_PREVIEW)await page.screenshot({path:process.env.WEATHER_PREVIEW});
   }finally{await browser.close();}

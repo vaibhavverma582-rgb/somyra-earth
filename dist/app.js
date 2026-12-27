@@ -31,7 +31,17 @@ function conditionAt(h,t){
   const at=now?istMinute():t;
   const flag=read(h,"is_day",t);
   const night=rise&&set&&rise<set?(at<rise||at>=set):flag===0;
-  return Sky.condition(read(h,"weather_code",t),night);
+  const station=now?records.get(city.id)?.fog:null;
+  return Sky.condition(read(h,"weather_code",t),night,read(h,"visibility",t),read(h,"humidity",t),
+    station&&Date.now()-station.at<3600000?station:null);
+}
+function updateFog(point,record){
+  const check=record.fogCheck=Date.now();
+  AtlasData.stationFog(point).then(fog=>{
+    if(record.fogCheck!==check)return;
+    record.fog=fog;
+    if(city.id===point.id)scheduleRender();
+  }).catch(()=>{/* Keep the model available if the observation feed fails. */});
 }
 function read(h,k,t=time){
   if(h?.current?.time?.slice(0,13)===t.slice(0,13)&&t===istNow()){
@@ -340,6 +350,7 @@ function refresh(force=false){
     return hourly;
   }));
   settle("aqi",AtlasData.airQuality(p));
+  updateFog(p,r);
   loadMarine();
 }
 function waiting(target,on){target.classList.toggle("skeleton",Boolean(on));}
@@ -376,6 +387,13 @@ function render(){
     el("mainUnit").textContent="°C";
     el("mainUnit").hidden=!Number.isFinite(temp);
     const cond=conditionAt(h,time);
+    const station=cond.station;
+    const report=el("fogReport");
+    const modelVis=read(h,"visibility");
+    const note=station?Sky.fogLabel(station.metres)+" · "+station.metres+" m at "+station.name+
+      " ("+station.km+" km away) · "+atlasClock(new Date(station.at+19800000).toISOString())+" IST · METAR"+
+      (Number.isFinite(modelVis)&&modelVis>=0?" · Local model "+(modelVis>=1000?format(modelVis/1000,"km"):format(modelVis,"m")):""):"";
+    if(report.textContent!==note)report.textContent=note;
     renderMapPoint(r,h,temp,cond);
     el("mainLabel").textContent=(cond.type||Number.isFinite(temp))?cond.label:"Hourly air temperature";
     el("weatherIcon").replaceChildren(Sky.icon(cond));
@@ -387,12 +405,19 @@ function render(){
         const tile=document.createElement("div"),caption=document.createElement("span"),value=document.createElement("strong");
         tile.className="card stat stat-"+key;
         caption.textContent=label;
-        const v=read(h,key);value.textContent=Number.isFinite(v)?format(v,unit):r.pending?.has("hourly")?"":"Unavailable";
+        const v=key==="visibility"&&station?station.metres:read(h,key);
+        value.textContent=Number.isFinite(v)?format(v,unit):r.pending?.has("hourly")?"":"Unavailable";
         if(key==="visibility"&&Number.isFinite(v)){
           value.textContent=v>=1000?format(v/1000,"km"):v>=0?format(v,"m"):"Unavailable";
         }
         if(value.textContent==="Unavailable")value.classList.add("unavailable");
-        waiting(value,!Number.isFinite(v)&&r.pending?.has("hourly"));tile.append(caption,value);return tile;
+        waiting(value,!Number.isFinite(v)&&r.pending?.has("hourly"));tile.append(caption,value);
+        if(key==="visibility"&&station){
+          const source=document.createElement("small");
+          source.textContent=station.id+" · "+station.km+" km away";
+          tile.append(source);
+        }
+        return tile;
       }));
     }
     const [name,unit]=AtlasMap.layers[layer], sv=read(layer==="sst"?r.sea:h,layer);
@@ -563,7 +588,7 @@ function renderTimeline(dates,r){
   }));
   }
   displayedNight=conditionAt(h,now).night;
-  const strip=el("hours"),next=[city.id,day,now,h,r.pending?.has("hourly"),displayedNight];
+  const strip=el("hours"),next=[city.id,day,now,h,r.pending?.has("hourly"),displayedNight,r.fog];
   if(next.every((v,i)=>v===hourInputs[i])){
     if(selectedHour!==time){
       for(const b of strip.children)b.setAttribute("aria-pressed",b.dataset.time===time);
@@ -810,6 +835,11 @@ function refreshVisibleForecast(){
     return;
   }
   const current=records.get(city.id);
+  if(current?.fog&&Date.now()-current.fog.at>=3600000){
+    current.fog=null;
+    scheduleRender();
+  }
+  if(current&&Date.now()-current.fogCheck>=300000&&Date.now()-current.started<900000)updateFog(city,current);
   if(time===previousCurrentHour&&previousCurrentHour!==istNow()){
     time=previousCurrentHour=istNow();
     render();
