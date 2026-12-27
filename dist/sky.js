@@ -21,7 +21,16 @@ const Sky=(()=>{
     if(!Number.isFinite(m)||m<0)return "Fog";
     return m<50?"Very dense fog":m<200?"Dense fog":m<500?"Moderate fog":m<1000?"Shallow fog":"Fog";
   }
-  function condition(code,night=false,visibility,humidity,station){
+  // Haze or smoke alone does not establish smog. Require a recent CAMS
+  // estimate for fine particles or ozone, never just the composite AQI.
+  function likelySmog(station,air){
+    if(!["Haze","Smoke"].includes(station?.sky?.label)||!air?.pollutants)return false;
+    const age=Date.now()-Date.parse(air.time+"+05:30");
+    const {us_aqi_pm2_5,us_aqi_ozone}=air.pollutants;
+    return age>=0&&age<3600000&&[us_aqi_pm2_5,us_aqi_ozone].some(v=>Number.isFinite(v)&&v>100);
+  }
+  function condition(code,night=false,visibility,humidity,station,air){
+    if(likelySmog(station,air))return {type:"smog",night,label:"Smog likely"};
     if(station?.sky){
       const {type,label}=station.sky;
       return {type:night&&type==="sun"?"moon":type,night,label};
@@ -41,6 +50,7 @@ const Sky=(()=>{
   const marks={
     rain:'<path stroke="#269ff4" stroke-width="4" d="M20 47l-4 9m18-9-5 13m19-13-4 9"/>',
     drizzle:'<path stroke="#269ff4" stroke-width="4" d="M18 48v1m14 0v1m14-2v1m-21 8v1m14-1v1"/>',
+    smog:'<g stroke="#c18940" stroke-width="4"><path d="M5 37h35m9 0h8M14 46h44M6 55h12m9 0h21"/></g>',
     fog:'<path stroke="var(--sky-fog)" stroke-width="4" d="M5 39h42M17 48h42M7 57h40"/>',
     storm:'<path fill="#ffc021" stroke="#db8a06" d="M32 29h12L33 42h10L23 62l5-15h-9Z"/>',
     snow:'<path stroke="#39baff" stroke-width="3" d="M19 45v14m-6-11 12 8m0-8-12 8m32-11v14m-6-11 12 8m0-8-12 8"/>'
@@ -54,6 +64,7 @@ const Sky=(()=>{
     if(!type)return svg;
     const disc=night?moon:sun;
     if(type==="sun"||type==="moon")svg.innerHTML=disc;
+    else if(type==="smog")svg.innerHTML='<g transform="translate(13 2) scale(.58)" opacity=".78">'+disc+'</g>'+marks.smog;
     else if(type==="partly")svg.innerHTML='<g transform="scale(.68)">'+disc+'</g><g transform="translate(6 21) scale(.9)">'+cloud+'</g>';
     else{
       const y=type==="cloud"?10:0;

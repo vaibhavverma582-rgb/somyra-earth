@@ -272,7 +272,7 @@ function atlasInstantStamp(date) {
   }
   async function airQuality(city) {
     const {current} = await request("https://air-quality-api.open-meteo.com/v1/air-quality", {
-      latitude:city.lat, longitude:city.lon, current:"us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,carbon_monoxide", timezone:"Asia/Kolkata"
+      latitude:city.lat, longitude:city.lon, current:"us_aqi,us_aqi_pm2_5,us_aqi_ozone,pm2_5,pm10,nitrogen_dioxide,ozone,carbon_monoxide", timezone:"Asia/Kolkata"
     });
     if (!Number.isFinite(current?.us_aqi) || current.us_aqi < 0 || !current.time)
       throw new Error("Missing AQI estimate");

@@ -33,8 +33,10 @@ async function run(){
     page.on("pageerror",error=>{errors.push(error.message);console.error(error);});
     let result=null;
     let stations=[];
+    const air={time:day+"T18:30",us_aqi:160,us_aqi_pm2_5:160,us_aqi_ozone:20};
     await page.route("**/*",route=>{
       const url=new URL(route.request().url());
+      if(url.hostname==="air-quality-api.open-meteo.com")return route.fulfill({json:{current:air}});
       if(url.hostname==="somyra.test"){
         if(url.pathname==="/observations/metar")return route.fulfill({json:stations});
         if(url.pathname.startsWith("/observations/location/")){
@@ -172,6 +174,25 @@ async function run(){
     assert.equal(await page.locator("#hours button").nth(2).locator(".rain").count(),1);
     assert.equal(await page.evaluate(()=>Sky.condition(61,false,100,98,{}).type),"rain");
     assert.deepEqual(await page.evaluate(()=>[49,50,150,200,300,500].map(Sky.fogLabel)),["Very dense fog","Dense fog","Dense fog","Moderate fog","Moderate fog","Shallow fog"]);
+    stations=[{...station,wxString:"HZ",rawOb:"METAR VIDD 231300Z VRB01KT 2500 HZ 17/12 Q1018"}];
+    await page.evaluate(()=>updateStation(city,records.get(city.id)));
+    await page.waitForFunction(()=>document.getElementById("mainLabel").textContent==="Smog likely");
+    await checkIcon("smog");
+    assert.equal(await page.locator("#hours button:first-child .smog").count(),1);
+    assert.equal(await page.locator("#hours .smog").count(),1);
+    assert.deepEqual(await page.evaluate(()=>{
+      const r=records.get(city.id),air=r.aqi;
+      const label=(pm,ozone,time=air.time)=>Sky.condition(1,false,2500,60,r.station,
+        {time,pollutants:{us_aqi_pm2_5:pm,us_aqi_ozone:ozone}}).label;
+      return [label(100,20),label(20,101),label(160,10,"2000-01-01T10:00"),label(null,null)];
+    }),["Haze","Smog likely","Haze","Haze"]);
+    await page.evaluate(()=>{
+      records.get(city.id).aqi.time="2000-01-01T10:00";
+      refreshVisibleForecast();
+    });
+    assert.equal(await text("mainLabel"),"Haze");
+    assert.equal(await page.locator("#hours .smog").count(),0);
+    console.log("Smog, AQI thresholds, stale data and Now icon passed");
     stations=[{...station,wxString:"RA",temp:12,wspd:0,cover:"BKN",rawOb:"METAR VIDD 231300Z 00000KT 9999 RA BKN030 12/10 Q1018"}];
     await page.evaluate(()=>updateStation(city,records.get(city.id)));
     await page.waitForFunction(()=>document.getElementById("mainLabel").textContent==="Rain");

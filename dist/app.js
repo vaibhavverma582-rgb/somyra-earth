@@ -33,7 +33,7 @@ function conditionAt(h,t){
   const night=rise&&set&&rise<set?(at<rise||at>=set):flag===0;
   const station=stationAt(t);
   return Sky.condition(read(h,"weather_code",t),night,read(h,"visibility",t),read(h,"humidity",t),
-    station);
+    station,station?records.get(city.id)?.aqi:null);
 }
 function updateStation(point,record){
   const check=record.stationCheck=Date.now();
@@ -408,6 +408,7 @@ function render(){
     }
     renderMapPoint(r,h,temp,cond);
     el("mainLabel").textContent=(cond.type||Number.isFinite(temp))?cond.label:"Hourly air temperature";
+    el("mainLabel").title=cond.type==="smog"?"Estimated from station "+station.sky.label.toLowerCase()+" and elevated CAMS PM2.5 or ozone":"";
     el("weatherIcon").replaceChildren(Sky.icon(cond));
     const feels=read(h,"apparent_temperature");
     el("feels").textContent=Number.isFinite(feels)?"Feels like "+Math.round(feels)+"°C":"";
@@ -589,7 +590,11 @@ function renderComparison(d,r){
   const note=document.createElement("p");note.textContent="Weights are fitted per metric against ERA5 reanalysis using previous-day forecasts.";details.append(note);el("quality").append(details);
 }
 let weightsOpen=false;
-let timelineInputs=[],hourInputs=[],selectedHour,displayedNight;
+function currentSkyKey(h,t){
+  const {night,type}=conditionAt(h,t);
+  return type+":"+night;
+}
+let timelineInputs=[],hourInputs=[],selectedHour,displayedSky;
 function renderTimeline(dates,r){
   const h=r.hourly,day=time.slice(0,10),now=istNow(),today=now.slice(0,10);
   const inputs=[city.id,day,today,h,r.daily,r.pending?.has("daily")];
@@ -606,8 +611,8 @@ function renderTimeline(dates,r){
     b.append(condition,temps,rain);b.setAttribute("aria-pressed",v===day);return b;
   }));
   }
-  displayedNight=conditionAt(h,now).night;
-  const strip=el("hours"),next=[city.id,day,now,h,r.pending?.has("hourly"),displayedNight,r.station];
+  displayedSky=currentSkyKey(h,now);
+  const strip=el("hours"),next=[city.id,day,now,h,r.pending?.has("hourly"),displayedSky,r.station];
   if(next.every((v,i)=>v===hourInputs[i])){
     if(selectedHour!==time){
       for(const b of strip.children)b.setAttribute("aria-pressed",b.dataset.time===time);
@@ -862,7 +867,7 @@ function refreshVisibleForecast(){
   if(time===previousCurrentHour&&previousCurrentHour!==istNow()){
     time=previousCurrentHour=istNow();
     render();
-  }else if(!hourColumn.hidden&&conditionAt(current?.hourly,istNow()).night!==displayedNight){
+  }else if(!hourColumn.hidden&&currentSkyKey(current?.hourly,istNow())!==displayedSky){
     render();
   }
   if(current?.pending?.size||Date.now()-current?.started<900000)return;
