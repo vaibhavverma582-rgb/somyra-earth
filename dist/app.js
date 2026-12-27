@@ -36,9 +36,10 @@ function conditionAt(h,t){
     station,station?records.get(city.id)?.aqi:null);
 }
 function updateStation(point,record){
-  const check=record.stationCheck=Date.now();
+  record.stationCheck=Date.now();
+  const request=record.stationRequest=Symbol();
   AtlasData.stationObservation(point).then(station=>{
-    if(record.stationCheck!==check)return;
+    if(record.stationRequest!==request)return;
     record.station=station;
     if(city.id===point.id)scheduleRender();
   }).catch(()=>{/* Keep the model available if the observation feed fails. */});
@@ -117,7 +118,7 @@ function detectLocation(retry=false){
       const improved=accuracy<lastFix.accuracy/2;
       // Ignore GPS drift and limit forecast requests while travelling.
       if(!improved&&metres<Math.max(50,accuracy))return;
-      if(!improved&&now-lastFix.time<30000){
+      if(!improved&&metres<1000&&now-lastFix.time<30000){
         fixTimer=setTimeout(()=>onFix({coords}),30000-(now-lastFix.time));
         return;
       }
@@ -173,10 +174,20 @@ function selectPlace(p,remember=true){
   if(remember)useManualLocation();
   clearTimeout(searchTimer);searchController?.abort();
   lookupController?.abort();
+  const previous=city;
   city=!remember?p:cities.find(c=>c.id===p.id||(!p.id.startsWith("pin-")&&Math.abs(c.lat-p.lat)<.001&&Math.abs(c.lon-p.lon)<.001))||p;
   if(remember&&!cities.includes(city))cities.push(city);
   if(remember){recent=[city,...recent.filter(c=>c.id!==city.id)].slice(0,6);save("recent",recent);}
   ++searchSeq;el("placeResults").replaceChildren();el("placeName").value="";el("placeStatus").textContent="";
+  // Clear the old observation on re-entry even when the forecast is cached.
+  if(previous.id!==city.id){
+    const cached=records.get(city.id);
+    if(cached){
+      cached.station=null;
+      cached.stationRequest=null;
+      cached.stationCheck=0;
+    }
+  }
   if(!remember&&globalView())showLocation();
   else refresh();
 }
@@ -335,6 +346,7 @@ function refresh(force=false){
   records.delete(p.id);records.set(p.id,r);
   if(records.size>24)records.delete(records.keys().next().value);
   if(!force&&r.complete&&Date.now()-r.complete<300000&&r.day===today){
+    if(!r.stationCheck||Date.now()-r.stationCheck>=300000)updateStation(p,r);
     r.cached=true;render();loadMarine();return;
   }
   r.day=today;r.started=Date.now();r.complete=0;r.cached=false;
@@ -781,7 +793,7 @@ async function navigate(){
     // An unanswered permission prompt can stay open indefinitely.
     clearTimeout(defaultForecastTimer);
     if(forecastNeeded)defaultForecastTimer=setTimeout(startDefaultForecast,8000);
-  }else if(forecastNeeded&&(!current||Date.now()-current.started>=900000))refresh();
+  }else if(forecastNeeded&&(!current?.stationCheck||Date.now()-current.started>=900000))refresh();
   else if(deferredForecast||overview||route==="comparison"||world)render();
   else if(!forecastNeeded)showLocation();
   prepareRoute(route);

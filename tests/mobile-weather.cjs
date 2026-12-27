@@ -211,6 +211,28 @@ async function run(){
     assert.deepEqual(errors,[]);
     console.log("Station fog, trend exclusion, visibility and expiry passed");
     await page.evaluate(()=>window.scrollTo(0,0));
+    // Change GPS locations within a single minute and revisit a cached forecast.
+    const airport={...station,icaoId:"VIDP",name:"Delhi/Palam",lat:28.566,lon:77.103,temp:21};
+    async function moveTo(lon,name,temp){
+      await page.context().setGeolocation({latitude:28.56,longitude:lon,accuracy:20});
+      await page.waitForFunction(expected=>document.getElementById("source").textContent.includes(expected),name,{timeout:5000});
+      assert.equal(await text("mainValue"),String(temp));
+    }
+    stations=[station,airport];
+    await moveTo(77.39,"Safdarjung",17);
+    await page.waitForFunction(()=>!records.get(city.id).pending.size);
+    await page.evaluate(()=>{records.get(city.id).complete=Date.now();});
+    await moveTo(77.11,"Palam",21);
+    stations=[{...station,temp:19},airport];
+    await moveTo(77.39,"Safdarjung",19);
+    assert.equal(await page.evaluate(()=>records.get(city.id).cached),true);
+    stations=[];
+    await page.fill("#placeName","26.23,78.19");
+    await page.press("#placeName","Enter");
+    await page.waitForFunction(()=>document.getElementById("mainValue").textContent==="20",null,{timeout:5000});
+    assert.doesNotMatch(await text("source"),/Safdarjung|Palam/);
+    assert.deepEqual(errors,[]);
+    console.log("Automatic station changes, cached return and manual point fallback passed");
     if(process.env.WEATHER_PREVIEW)await page.screenshot({path:process.env.WEATHER_PREVIEW});
   }finally{await browser.close();}
 }
