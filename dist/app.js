@@ -31,19 +31,28 @@ function conditionAt(h,t){
   const at=now?istMinute():t;
   const flag=read(h,"is_day",t);
   const night=rise&&set&&rise<set?(at<rise||at>=set):flag===0;
-  const station=now?records.get(city.id)?.fog:null;
+  const station=stationAt(t);
   return Sky.condition(read(h,"weather_code",t),night,read(h,"visibility",t),read(h,"humidity",t),
-    station&&Date.now()-station.at<3600000?station:null);
+    station);
 }
-function updateFog(point,record){
-  const check=record.fogCheck=Date.now();
-  AtlasData.stationFog(point).then(fog=>{
-    if(record.fogCheck!==check)return;
-    record.fog=fog;
+function updateStation(point,record){
+  const check=record.stationCheck=Date.now();
+  AtlasData.stationObservation(point).then(station=>{
+    if(record.stationCheck!==check)return;
+    record.station=station;
     if(city.id===point.id)scheduleRender();
   }).catch(()=>{/* Keep the model available if the observation feed fails. */});
 }
+function stationAt(t){
+  const station=records.get(city.id)?.station;
+  return station&&t===istNow()&&Date.now()-station.at<3600000?station:null;
+}
 function read(h,k,t=time){
+  const station=stationAt(t);
+  if(station&&k==="wind_direction_10m"&&station.readings.wind!=null)return station.readings[k];
+  return station?.readings[k]??modelRead(h,k,t);
+}
+function modelRead(h,k,t=time){
   if(h?.current?.time?.slice(0,13)===t.slice(0,13)&&t===istNow()){
     const value=AtlasMap.currentValue(h,k);
     if(Number.isFinite(value))return value;
@@ -350,7 +359,7 @@ function refresh(force=false){
     return hourly;
   }));
   settle("aqi",AtlasData.airQuality(p));
-  updateFog(p,r);
+  updateStation(p,r);
   loadMarine();
 }
 function waiting(target,on){target.classList.toggle("skeleton",Boolean(on));}
@@ -387,41 +396,47 @@ function render(){
     el("mainUnit").textContent="°C";
     el("mainUnit").hidden=!Number.isFinite(temp);
     const cond=conditionAt(h,time);
-    const station=cond.station;
+    const station=stationAt(time);
     const report=el("fogReport");
-    const modelVis=read(h,"visibility");
-    const note=station?Sky.fogLabel(station.metres)+" · "+station.metres+" m at "+station.name+
-      " ("+station.km+" km away) · "+atlasClock(new Date(station.at+19800000).toISOString())+" IST · METAR"+
-      (Number.isFinite(modelVis)&&modelVis>=0?" · Local model "+(modelVis>=1000?format(modelVis/1000,"km"):format(modelVis,"m")):""):"";
+    const observed=station?atlasClock(new Date(station.at+19800000).toISOString())+" IST":"";
+    const fog=station?.sky?.label==="Fog";
+    const note=station?(fog?Sky.fogLabel(station.metres)+" · ":"")+station.name+
+      " ("+station.km+" km away) · "+observed+" · METAR "+station.id+
+      (station.readings.temp==null?" · Model temperature":"")+(!station.sky?" · Model sky":""):"";
+    if(station){
+      el("date").textContent="Observed "+observed;
+      el("date").title=note;
+    }
     if(report.textContent!==note)report.textContent=note;
     renderMapPoint(r,h,temp,cond);
     el("mainLabel").textContent=(cond.type||Number.isFinite(temp))?cond.label:"Hourly air temperature";
     el("weatherIcon").replaceChildren(Sky.icon(cond));
     const feels=read(h,"apparent_temperature");
-    el("feels").textContent=Number.isFinite(feels)?"Feels like "+Math.round(feels)+"°C":"";
+    el("feels").textContent=Number.isFinite(feels)?(station?"Model feels like ":"Feels like ")+Math.round(feels)+"°C":"";
     if(!hourColumn.hidden){
       const stats=[["Humidity","humidity","%"],["Wind speed","wind","km/h"],["Pressure","msl","hPa"],["UV index","uv_index",""],["Visibility","visibility","m"]];
       el("conditions").replaceChildren(...stats.map(([label,key,unit])=>{
         const tile=document.createElement("div"),caption=document.createElement("span"),value=document.createElement("strong");
         tile.className="card stat stat-"+key;
         caption.textContent=label;
-        const v=key==="visibility"&&station?station.metres:read(h,key);
+        const v=read(h,key);
         value.textContent=Number.isFinite(v)?format(v,unit):r.pending?.has("hourly")?"":"Unavailable";
         if(key==="visibility"&&Number.isFinite(v)){
-          value.textContent=v>=1000?format(v/1000,"km"):v>=0?format(v,"m"):"Unavailable";
+          value.textContent=station?.prefix==="<"?"<50 m":v>=1000?(station?.prefix||"")+format(v/1000,"km"):v>=0?format(v,"m"):"Unavailable";
         }
         if(value.textContent==="Unavailable")value.classList.add("unavailable");
         waiting(value,!Number.isFinite(v)&&r.pending?.has("hourly"));tile.append(caption,value);
-        if(key==="visibility"&&station){
+        if(station){
           const source=document.createElement("small");
-          source.textContent=station.id+" · "+station.km+" km away";
+          source.textContent=station.readings[key]==null?"Model":station.id+
+            (key==="humidity"?" · Derived":key==="msl"?" · QNH":"");
           tile.append(source);
         }
         return tile;
       }));
     }
     const [name,unit]=AtlasMap.layers[layer], sv=read(layer==="sst"?r.sea:h,layer);
-    el("layerReading").textContent=layer==="temp"||layer==="fire"?"":layer==="sst"&&!AtlasMap.ocean(city.lat,city.lon)?"SST is available over the ocean." : "Open-Meteo point forecast · "+name+" · "+(layer==="sst"&&!r.sea&&!r.seaError?"Loading…":format(sv,layer==="rain"?"mm":unit));
+    el("layerReading").textContent=layer==="temp"||layer==="fire"?"":layer==="sst"&&!AtlasMap.ocean(city.lat,city.lon)?"SST is available over the ocean." : (station?.readings[layer]!=null?"METAR "+station.id: "Open-Meteo point forecast")+" · "+(layer==="msl"&&station?.readings.msl!=null?"QNH":name)+" · "+(layer==="sst"&&!r.sea&&!r.seaError?"Loading…":format(sv,layer==="rain"?"mm":unit));
     const aq=r.aqi?.value;
     const category=aq<=50?"Good":aq<=100?"Moderate":aq<=150?"Unhealthy for sensitive groups":aq<=200?"Unhealthy":aq<=300?"Very unhealthy":"Hazardous";
     el("aqNumber").textContent=Number.isFinite(aq)?aq:"—";
@@ -429,7 +444,7 @@ function render(){
     waiting(el("aqCategory"),!Number.isFinite(aq)&&r.pending?.has("aqi"));
     el("aqiTime").textContent=r.aqi?"CAMS · "+atlasLocalStamp(r.aqi.time)+" IST"+(r.errors?.aqi?" · refresh failed":""):"";
     const summary=overviewDay(d,h,day);
-    Overview.details(city,h,time,summary,r.aqi,read,atlasClock);
+    Overview.details(city,h,time,summary,r.aqi,read,atlasClock,station);
     el("metrics").title=summary?.fallback?"Missing daily blend values supplied by Open-Meteo point forecast":"";
     const alerts=[],prob=read(h,"precipitation_probability"),wind=read(h,"wind");
     const risks=Sky.risks(summary,temp);
@@ -443,6 +458,8 @@ function render(){
     if(wind>=40)alerts.push("Strong winds · "+format(wind,"km/h")+" at "+atlasClock(time));
     el("alerts").textContent=alerts.join("  •  ");
     el("source").textContent=r.errors?.hourly?(r.hourly?"Saved hourly data · Refresh unavailable":"Hourly refresh unavailable"):r.cached?"Cached hourly data · Open-Meteo":r.hourlyUpdated?"Hourly data · Open-Meteo":"Open-Meteo forecast";
+    if(station&&!r.errors?.hourly)el("source").textContent="Now · "+station.id+"   /   Forecast · Open-Meteo";
+    else if(time===istNow()&&r.hourly&&!r.errors?.hourly)el("source").textContent="Model estimate · Open-Meteo";
     const forecastLabel="Forecast for "+labelDate(day);
     const refreshedToday=refreshed && refreshed.startsWith(istNow().slice(0,10));
     const showRefresh=refreshedToday && day===istNow().slice(0,10);
@@ -588,7 +605,7 @@ function renderTimeline(dates,r){
   }));
   }
   displayedNight=conditionAt(h,now).night;
-  const strip=el("hours"),next=[city.id,day,now,h,r.pending?.has("hourly"),displayedNight,r.fog];
+  const strip=el("hours"),next=[city.id,day,now,h,r.pending?.has("hourly"),displayedNight,r.station];
   if(next.every((v,i)=>v===hourInputs[i])){
     if(selectedHour!==time){
       for(const b of strip.children)b.setAttribute("aria-pressed",b.dataset.time===time);
@@ -835,11 +852,11 @@ function refreshVisibleForecast(){
     return;
   }
   const current=records.get(city.id);
-  if(current?.fog&&Date.now()-current.fog.at>=3600000){
-    current.fog=null;
+  if(current?.station&&Date.now()-current.station.at>=3600000){
+    current.station=null;
     scheduleRender();
   }
-  if(current&&Date.now()-current.fogCheck>=300000&&Date.now()-current.started<900000)updateFog(city,current);
+  if(current&&Date.now()-current.stationCheck>=300000&&Date.now()-current.started<900000)updateStation(city,current);
   if(time===previousCurrentHour&&previousCurrentHour!==istNow()){
     time=previousCurrentHour=istNow();
     render();

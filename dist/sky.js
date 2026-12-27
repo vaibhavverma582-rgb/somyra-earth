@@ -22,8 +22,9 @@ const Sky=(()=>{
     return m<50?"Very dense fog":m<200?"Dense fog":m<500?"Moderate fog":m<1000?"Shallow fog":"Fog";
   }
   function condition(code,night=false,visibility,humidity,station){
-    if(station&&([0,1,2,3,45,48].includes(code)||code==null)){
-      return {type:"fog",night,label:"Fog nearby",station};
+    if(station?.sky){
+      const {type,label}=station.sky;
+      return {type:night&&type==="sun"?"moon":type,night,label:label==="Fog"?"Fog nearby":label};
     }
     if(code===45||code===48)return {type:"fog",night,label:fogLabel(visibility)};
     if((code==null||code<=3)&&Number.isFinite(visibility)&&visibility>=0&&visibility<3000){

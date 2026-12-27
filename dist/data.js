@@ -280,7 +280,7 @@ function atlasInstantStamp(date) {
   }
   // Prefer the nearest reporting station. Only the observed section of the
   // METAR counts, not a forecast group or runway visual range.
-  function nearbyFog(rows,city,now=Date.now()){
+  function nearestStation(rows,city,now=Date.now()){
     const rad=Math.PI/180;
     let nearest;
     for(const row of rows){
@@ -293,21 +293,37 @@ function atlasInstantStamp(date) {
     if(!nearest)return null;
     const {row,at,km}=nearest;
     const observed=(row.rawOb||"").split(/\b(?:TEMPO|BECMG|NOSIG|RMK)\b/)[0];
-    if(!/(?:^|\s)(?:FZ|BC|PR|MI)?FG(?:\s|$)/.test(row.wxString||observed))return null;
     const metric=observed.match(/\b(?:\d{3}|VRB)\d{2,3}(?:G\d+)?(?:KT|MPS)\s+(?:\d{3}V\d{3}\s+)?(\d{4})\b/);
-    const metres=metric?Number(metric[1]):row.visib!=null&&row.visib!==""?Math.round(Number(row.visib)*1609.344):NaN;
-    if(!Number.isFinite(metres)||metres<0||metres>=1000)return null;
+    const cavok=/\bCAVOK\b/.test(observed);
+    const miles=String(row.visib??"").match(/^(\d+(?:\.\d+)?)(\+)?$/);
+    const lower=cavok||metric?.[1]==="9999";
+    const metres=lower?10000:metric?Number(metric[1]):miles?Math.round(Number(miles[1])*1609.344):null;
+    const readings={temp:row.temp,dew:row.dewp,visibility:metres,wind_direction_10m:row.wdir,
+      wind:Number.isFinite(row.wspd)&&row.wspd>=0?row.wspd*1.852:null,msl:row.altim};
+    if(Number.isFinite(row.temp)&&Number.isFinite(row.dewp)){
+      const vapour=t=>17.625*t/(243.04+t);
+      readings.humidity=Math.min(100,Math.round(100*Math.exp(vapour(row.dewp)-vapour(row.temp))));
+    }
+    for(const key in readings)if(!Number.isFinite(readings[key]))delete readings[key];
+    const cover=row.cover||observed.match(/\b(FEW|SCT|BKN|OVC|SKC|CLR|NSC|NCD|VV)(?=\d|\/|\s|$)/)?.[1];
+    const clouds={FEW:"Few",SCT:"Scattered",BKN:"Broken",OVC:"Overcast",SKC:"Clear",CLR:"Clear",NSC:"NSC",NCD:"NCD",VV:"Obscured",OVX:"Obscured"}[cover]||(cavok?"CAVOK":null);
+    const wx=row.wxString||observed.split(/\s+/).filter(s=>/^[-+]?(?:VC)?(?:MI|PR|BC|DR|BL|SH|TS|FZ)?(?:FG|BR|HZ|RA|SN|DZ|TS|GR|FU|DU|SA|PL)+$/.test(s)).join(" ");
+    const event=[[/TS/,"storm","Thunderstorm"],[/GR|GS/,"storm","Hail"],[/SN|PL/,"snow","Snow"],[/FZRA/,"rain","Freezing rain"],[/RA/,"rain","Rain"],[/DZ/,"drizzle","Drizzle"],[/FG/,"fog","Fog"],[/BR/,"fog","Mist"],[/HZ/,"fog","Haze"],[/FU/,"fog","Smoke"],[/DU|SA/,"fog","Dust"]].find(([pattern])=>pattern.test(wx));
+    const sky=event?{type:event[1],label:event[2]}:metres!=null&&metres<3000?{type:"fog",label:"Low visibility"}:
+      clouds?{type:cover==="SCT"||cover==="FEW"?"partly":cover==="BKN"||cover==="OVC"||cover==="VV"||cover==="OVX"?"cloud":"sun",
+        label:({FEW:"Few clouds",SCT:"Partly cloudy",BKN:"Mostly cloudy",OVC:"Overcast",VV:"Sky obscured",OVX:"Sky obscured",NSC:"No significant clouds",NCD:"No clouds detected"})[cover]||(cavok?"CAVOK":"Clear")}:null;
     const name=(row.name||"").split(",")[0].split("/").pop()||row.icaoId;
-    return {at,km:Math.round(km),metres,name,id:row.icaoId};
+    return {at,km:Math.round(km),metres,name,id:row.icaoId,readings,sky,clouds,variable:row.wdir==="VRB",
+      prefix:lower||(!metric&&miles?.[2])?"≥":metric?.[1]==="0000"?"<":""};
   }
-  async function stationFog(city){
+  async function stationObservation(city){
     // Coarse bounding box avoids sending the exact device position to the station service.
     const lat=Math.round(city.lat*10)/10,lon=Math.round(city.lon*10)/10;
     const dx=Math.min(3,.3/Math.cos(lat*Math.PI/180));
     const bbox=[Math.max(-90,lat-.3),Math.max(-180,lon-dx),Math.min(90,lat+.3),Math.min(180,lon+dx)].map(v=>v.toFixed(2)).join(",");
     const url=(location.protocol==="file:"?"http://127.0.0.1:8767":"")+"/observations/metar";
     const rows=await request(url,{bbox,format:"json"},8000);
-    return nearbyFog(rows,city);
+    return nearestStation(rows,city);
   }
-  window.AtlasData = {cities, modelIds:Object.freeze(modelIds), snapshot, load, searchCities, airQuality,stationFog};
+  window.AtlasData = {cities, modelIds:Object.freeze(modelIds), snapshot, load, searchCities, airQuality,stationObservation};
 })();

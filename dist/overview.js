@@ -62,19 +62,19 @@ const Overview=(()=>{
     title.textContent=label;num.textContent=value;
     box.append(title,num);return box;
   }
-  function details(city,h,time,d,air,read,clock){
+  function details(city,h,time,d,air,read,clock,station){
     const coord=(n,pos,neg)=>Math.abs(n).toFixed(2)+"° "+(n<0?neg:pos);
     get("geoInfo").textContent=coord(city.lat,"N","S")+", "+coord(city.lon,"E","W")+
       (valid(h?.elevation)?"   |   Elev. "+Math.round(h.elevation)+" m":"")+"   |   IST (UTC+5:30)";
     const current=k=>read(h,k,time),direction=current("wind_direction_10m");
-    const compass=valid(direction)?"N NE E SE S SW W NW".split(" ")[Math.round(direction/45)%8]:"";
+    const compass=station?.variable?"VRB":valid(direction)?"N NE E SE S SW W NW".split(" ")[Math.round(direction/45)%8]:"";
     const metric=(n,u)=>valid(n)?Number(n.toFixed(1))+" "+u:"—";
     const range=valid(d?.temp)&&valid(d?.low)?d.temp-d.low:null;
     get("metrics").replaceChildren(pair("Day high",metric(d?.temp,"°C")),pair("Night low",metric(d?.low,"°C")),
-      pair("Daily range",metric(range,"°C")),pair("Precipitation",metric(d?.rain,"mm")),
-      pair("Wind",metric(current("wind"),"km/h")+" "+compass),pair("Cloud cover",metric(current("cloud"),"%")));
+      pair("Daily range",metric(range,"°C")),pair(station?"Day precip.":"Precipitation",metric(d?.rain,"mm")),
+      pair(station&&station.readings.wind==null?"Model wind":"Wind",metric(current("wind"),"km/h")+" "+compass),pair(station&&!station.clouds?"Model cloud":"Cloud cover",station?.clouds||metric(current("cloud"),"%")));
     const i=h?.time.indexOf(time), prev=h?.pressure_msl?.[i-3], pressure=current("msl"),uv=current("uv_index");
-    const delta=valid(prev)&&valid(pressure)?pressure-prev:null;
+    const delta=station?.readings.msl==null&&valid(prev)&&valid(pressure)?pressure-prev:null;
     const notes=["",compass,valid(delta)?(delta>0?"+":"")+delta.toFixed(1)+" hPa (3h)":"",
       valid(uv)?uv<3?"Low":uv<6?"Moderate":uv<8?"High":uv<11?"Very high":"Extreme":""];
     [...get("conditions").children].forEach((tile,j)=>{

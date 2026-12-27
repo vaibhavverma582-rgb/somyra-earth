@@ -144,7 +144,7 @@ async function run(){
     assert.deepEqual(errors,[]);
     console.log("Noida, current fog and cold wave boundaries passed");
     const station={icaoId:"VIDD",name:"New Delhi/Safdarjung, DL, IN",lat:28.583,lon:77.211,
-      obsTime:Date.parse(day+"T18:30:00+05:30")/1000,wxString:"FG",visib:.19,
+      temp:17,dewp:17,wdir:"VRB",wspd:1,altim:1018,cover:"OVX",obsTime:Date.parse(day+"T18:30:00+05:30")/1000,wxString:"FG",visib:.19,
       rawOb:"METAR VIDD 231300Z VRB01KT 0300 FG VV/// 17/17 Q1018 TEMPO 0150 FG"};
     stations=[station];
     forecast.current.weather_code=1;
@@ -153,13 +153,23 @@ async function run(){
     await page.waitForFunction(()=>document.getElementById("mainLabel").textContent==="Fog nearby");
     await checkIcon("fog");
     assert.equal(await visibility.textContent(),"300 m");
-    assert.match(await text("fogReport"),/Moderate fog.*Safdarjung.*2.5 km/);
+    assert.match(await text("fogReport"),/Moderate fog.*Safdarjung.*VIDD/);
+    assert.equal(await text("mainValue"),"17");
+    assert.equal(await page.locator("#hours button:first-child strong").textContent(),"17°");
+    assert.match(await text("conditions"),/100.*Derived.*1.9.*1018.*QNH.*Model/);
+    assert.match(await text("metrics"),/VRB.*Obscured/);
     assert.equal(await page.locator("#hours button:first-child .fog").count(),1);
     assert.equal(await page.locator("#hours button").nth(2).locator(".rain").count(),1);
     assert.equal(await page.evaluate(()=>Sky.condition(61,false,100,98,{}).type),"rain");
     assert.deepEqual(await page.evaluate(()=>[49,50,150,200,300,500].map(Sky.fogLabel)),["Very dense fog","Dense fog","Dense fog","Moderate fog","Moderate fog","Shallow fog"]);
+    stations=[{...station,wxString:"RA",temp:12,wspd:0,cover:"BKN",rawOb:"METAR VIDD 231300Z 00000KT 9999 RA BKN030 12/10 Q1018"}];
+    await page.evaluate(()=>updateStation(city,records.get(city.id)));
+    await page.waitForFunction(()=>document.getElementById("mainLabel").textContent==="Rain");
+    assert.equal(await text("mainValue"),"12");
+    assert.equal(await visibility.textContent(),"≥10 km");
+    assert.match(await text("metrics"),/0 km.*Broken/);
     stations=[{...station,obsTime:station.obsTime-3600},{...station,lat:29.3}];
-    await page.evaluate(()=>updateFog(city,records.get(city.id)));
+    await page.evaluate(()=>updateStation(city,records.get(city.id)));
     await page.waitForFunction(()=>document.getElementById("fogReport").textContent==="");
     assert.equal(await text("mainLabel"),"Low visibility");
     assert.equal(await visibility.textContent(),"2.5 km");
