@@ -157,6 +157,7 @@ async function run(){
     await checkIcon("fog");
     assert.equal(await visibility.textContent(),"300 m");
     assert.equal(await page.locator("#fogReport").count(),0);
+    assert.equal(await text("date"),"Updated 6:56:00 PM IST");
     assert.match(await page.locator("#date").getAttribute("title"),/Moderate fog.*Safdarjung.*VIDD/);
     assert.equal(await text("mainValue"),"17");
     assert.equal(await page.locator("#hours button:first-child strong").textContent(),"17°");

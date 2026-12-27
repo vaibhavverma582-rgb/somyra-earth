@@ -41,6 +41,7 @@ function updateStation(point,record){
   AtlasData.stationObservation(point).then(station=>{
     if(record.stationRequest!==request)return;
     record.station=station;
+    record.stationUpdated=station?new Date():null;
     if(city.id===point.id)scheduleRender();
   }).catch(()=>{/* Keep the model available if the observation feed fails. */});
 }
@@ -396,8 +397,10 @@ function render(){
   showLocation();
   if(!mapPanel.hidden||!hourColumn.hidden){
     if(el("day").options[0]?.value!==dates[0])el("day").replaceChildren(...dates.map(v=>new Option(labelDate(v),v)));el("day").value=day;
-    const refreshed=r.hourlyUpdated && atlasInstantStamp(r.hourlyUpdated).replace(
-      / (AM|PM)$/,":"+String(r.hourlyUpdated.getUTCSeconds()).padStart(2,"0")+" $1");
+    const station=stationAt(time);
+    const latest=station&&r.stationUpdated&&(!r.hourlyUpdated||r.stationUpdated>r.hourlyUpdated)?r.stationUpdated:r.hourlyUpdated;
+    const refreshed=latest && atlasInstantStamp(latest).replace(
+      / (AM|PM)$/,":"+String(latest.getUTCSeconds()).padStart(2,"0")+" $1");
     const refreshLabel=refreshed
       ? "Updated "+(refreshed.startsWith(istNow().slice(0,10))?refreshed.slice(11):refreshed)+" IST"
       : r.pending?.has("hourly")?"Refreshing…":"Refresh unavailable";
@@ -408,16 +411,12 @@ function render(){
     el("mainUnit").textContent="°C";
     el("mainUnit").hidden=!Number.isFinite(temp);
     const cond=conditionAt(h,time);
-    const station=stationAt(time);
     const observed=station?atlasClock(new Date(station.at+19800000).toISOString())+" IST":"";
     const fog=station?.sky?.label==="Fog";
     const note=station?(fog?Sky.fogLabel(station.metres)+" · ":"")+station.name+
       " ("+station.km+" km away) · "+observed+" · METAR "+station.id+
       (station.readings.temp==null?" · Model temperature":"")+(!station.sky?" · Model sky":""):"";
-    if(station){
-      el("date").textContent="Observed "+observed;
-      el("date").title=note;
-    }
+    if(station)el("date").title=note;
     renderMapPoint(r,h,temp,cond);
     el("mainLabel").textContent=(cond.type||Number.isFinite(temp))?cond.label:"Hourly air temperature";
     el("mainLabel").title=cond.type==="smog"?"Estimated from station "+station.sky.label.toLowerCase()+" and elevated CAMS PM2.5 or ozone":"";
