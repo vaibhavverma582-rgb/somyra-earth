@@ -88,6 +88,12 @@ async function run(){
         console.log("Forecast bottom spacing",width,gaps);
         assert.ok(gaps.every(gap=>gap>=0&&gap<=20));
       }
+      assert.ok(await page.locator("#conditions .stat").evaluateAll(cards=>cards.every(card=>{
+        const box=card.getBoundingClientRect(),label=card.querySelector("span").getBoundingClientRect();
+        const value=card.querySelector("strong").getBoundingClientRect();
+        const top=Math.min(label.top,value.top)-box.top,bottom=box.bottom-Math.max(label.bottom,value.bottom);
+        return Math.abs(top-bottom)<2&&top>=8&&card.scrollWidth<=card.clientWidth+1;
+      })), "Weather card alignment at "+width);
       assert.ok(await visibility.evaluate(el=>el.scrollWidth<=el.clientWidth));
       assert.ok(await page.locator("#conditions strong.unavailable").evaluateAll(items=>
         items.length>=3&&items.every(el=>getComputedStyle(el).whiteSpace==="nowrap"&&
